@@ -1,0 +1,1120 @@
+{
+ "settings": {
+  "stockTakeName": "STK-25120001",
+  "startNumber": 0,
+  "padding": 0,
+  "mode": "keep",
+  "duplicateKey": "batch",
+  "uom": "blank"
+ },
+ "rows": [
+  {
+   "locator": "OB1-A01",
+   "product": "HMH11013BLK28",
+   "description": "1101- 3s Premium Hipster Brief All Black 28",
+   "uom": null,
+   "quantity": 10.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMH11013BLK38",
+   "description": "1101- 3s Premium Hipster Brief All Black 38",
+   "uom": null,
+   "quantity": 4.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMH11013WHT34",
+   "description": "1101- 3s Premium Hipster Brief All White 34",
+   "uom": null,
+   "quantity": 9.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMH11013WHT38",
+   "description": "1101- 3s Premium Hipster Brief All White 38",
+   "uom": null,
+   "quantity": 11.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMH11016WHT32",
+   "description": "6-Pack Premium Hipster Brief all White 32",
+   "uom": null,
+   "quantity": 10.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMR11103WHTXL",
+   "description": "1110- 3s Heavyweight Crewneck White XL",
+   "uom": null,
+   "quantity": 52.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMR11106WHT0M",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 39.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMR11106WHT0S",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 31.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMR11106WHTXL",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 19.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A01",
+   "product": "HMT13003WHB0L",
+   "description": "1300- 3s Tanga Brief White-HGray-Black L",
+   "uom": null,
+   "quantity": 4.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A02",
+   "product": "HMB13013BLK0S",
+   "description": "1301- 3s Low-Rise Bikini Brief All Black S",
+   "uom": null,
+   "quantity": 8.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A02",
+   "product": "HMB13013WHBXL",
+   "description": "1301- 3s Low-Rise Bikini Brief White-HGray-Black XL",
+   "uom": null,
+   "quantity": 6.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A02",
+   "product": "HMB13013WHT0L",
+   "description": "1301- 3s Low-Rise Bikini Brief All White L",
+   "uom": null,
+   "quantity": 12.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A02",
+   "product": "HMH13033HGY28",
+   "description": "1303- 3s Smart Hipster Brief All HGray 28",
+   "uom": null,
+   "quantity": 15.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A02",
+   "product": "HMH13033HGY36",
+   "description": "1303- 3s Smart Hipster Brief All HGray 36",
+   "uom": null,
+   "quantity": 4.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A02",
+   "product": "HMR11106WHT0L",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 36.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A02",
+   "product": "HMR11106WHTXL",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 35.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A03",
+   "product": "HMH13033WHT38",
+   "description": "1303- 3s Smart Hipster Brief All White 38",
+   "uom": null,
+   "quantity": 16.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A03",
+   "product": "HMH13036HGY28",
+   "description": "6-Pack Smart Hipster Brief all Heather Gray 28",
+   "uom": null,
+   "quantity": 1.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A03",
+   "product": "HMR11046WHT0L",
+   "description": "Comfortlight Crewneck 5+1",
+   "uom": null,
+   "quantity": 24.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A03",
+   "product": "HMR11046WHT0M",
+   "description": "Comfortlight Crewneck 5+1",
+   "uom": null,
+   "quantity": 39.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A03",
+   "product": "HMR11046WHT0S",
+   "description": "Comfortlight Crewneck 5+1",
+   "uom": null,
+   "quantity": 39.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A03",
+   "product": "HMR11066WHT0M",
+   "description": "Slim Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 0.0,
+   "batchNumber": "STK-25120001-0",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "na",
+    "zeroQty"
+   ]
+  },
+  {
+   "locator": "OB1-A03",
+   "product": "HMV11116WHT0L",
+   "description": "Comfortlight Vneck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMR11066WHT0M",
+   "description": "Slim Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 32.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMR11066WHTXL",
+   "description": "Slim Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 32.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMR11106WHT0L",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 21.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMR11106WHT0M",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 18.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMR11106WHT0S",
+   "description": "Heavyweight Crewneck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMV11116WHT0L",
+   "description": "Comfortlight Vneck 5+1",
+   "uom": null,
+   "quantity": 39.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMV11116WHT0M",
+   "description": "Comfortlight Vneck 5+1",
+   "uom": null,
+   "quantity": 39.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A04",
+   "product": "HMV11116WHTXL",
+   "description": "Comfortlight Vneck 5+1",
+   "uom": null,
+   "quantity": 37.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMR11046WHT0L",
+   "description": "Comfortlight Crewneck 5+1",
+   "uom": null,
+   "quantity": 21.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMR11046WHT0M",
+   "description": "Comfortlight Crewneck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMR11046WHT0S",
+   "description": "Comfortlight Crewneck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMR11046WHTXL",
+   "description": "Comfortlight Crewneck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMR11066WHT0M",
+   "description": "Slim Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMR11066WHT0S",
+   "description": "Slim Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 1.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMV11116WHT0M",
+   "description": "Comfortlight Vneck 5+1",
+   "uom": null,
+   "quantity": 19.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMV11116WHT0S",
+   "description": "Comfortlight Vneck 5+1",
+   "uom": null,
+   "quantity": 21.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A05",
+   "product": "HMV11116WHTXL",
+   "description": "Comfortlight Vneck 5+1",
+   "uom": null,
+   "quantity": 21.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMM11136WHT0S",
+   "description": "Round Neck Muscle Tee 5+1",
+   "uom": null,
+   "quantity": 24.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR11066WHT0L",
+   "description": "Slim Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 32.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR11086WHT0L",
+   "description": "Easy Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR11086WHT0M",
+   "description": "Easy Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR11086WHT0S",
+   "description": "Easy Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR11086WHTXL",
+   "description": "Easy Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR13086BLK0L",
+   "description": "Easy Fit Round Neck Black 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR13086BLK0M",
+   "description": "Easy Fit Round Neck Black 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR13086BLK0S",
+   "description": "Easy Fit Round Neck Black 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMR13086BLKXL",
+   "description": "Easy Fit Round Neck Black 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A06",
+   "product": "HMV13136WHT0L",
+   "description": "Hanes Fit VNeck 5+1",
+   "uom": null,
+   "quantity": 28.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMM11133WHT0S",
+   "description": "3-Pack R/Neck Muscle Tee White S",
+   "uom": null,
+   "quantity": 8.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMM11136WHT0L",
+   "description": "Round Neck Muscle Tee 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMM11136WHT0M",
+   "description": "Round Neck Muscle Tee 5+1",
+   "uom": null,
+   "quantity": 4.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMM11143WHT0L",
+   "description": "3-Pack V/Neck Muscle Tee White L",
+   "uom": null,
+   "quantity": 5.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMM11146WHT0M",
+   "description": "VNeck Muscle Tee 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "SARD-25090065",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMV13136WHT0L",
+   "description": "Hanes Fit VNeck 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMV13136WHT0M",
+   "description": "Hanes Fit VNeck 5+1",
+   "uom": null,
+   "quantity": 30.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMV13136WHT0S",
+   "description": "Hanes Fit VNeck 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMV13136WHT2X",
+   "description": "Hanes Fit VNeck 5+1",
+   "uom": null,
+   "quantity": 2.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMV13136WHTXL",
+   "description": "Hanes Fit VNeck 5+1",
+   "uom": null,
+   "quantity": 31.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A07",
+   "product": "HMV13136WHTXS",
+   "description": "Hanes Fit VNeck 5+1",
+   "uom": null,
+   "quantity": 29.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13123WHT0L",
+   "description": "3-Pack Hanes Fit R/Neck White L",
+   "uom": null,
+   "quantity": 80.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13123WHT0M",
+   "description": "3-Pack Hanes Fit R/Neck White M",
+   "uom": null,
+   "quantity": 20.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13123WHT2X",
+   "description": "3-Pack Hanes Fit R/Neck White 2X",
+   "uom": null,
+   "quantity": 60.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13123WHTXL",
+   "description": "3-Pack Hanes Fit R/Neck White XL",
+   "uom": null,
+   "quantity": 52.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13126WHT0L",
+   "description": "Hanes Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13126WHT0M",
+   "description": "Hanes Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 21.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13126WHT0S",
+   "description": "Hanes Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 21.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13126WHT2X",
+   "description": "Hanes Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13126WHTXL",
+   "description": "Hanes Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 20.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "HMR13126WHTXS",
+   "description": "Hanes Fit Round Neck 5+1",
+   "uom": null,
+   "quantity": 22.0,
+   "batchNumber": "PUI-000001495",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found",
+    "duplicateBatch"
+   ]
+  },
+  {
+   "locator": "OB1-A08",
+   "product": "MF250001MM",
+   "description": "MAIDENFORM BOX PACKAGING",
+   "uom": null,
+   "quantity": 2500.0,
+   "batchNumber": "PUI-000001285",
+   "mfgDate": "2025-12-01",
+   "expiryDate": "2030-12-01",
+   "remarks": "RECOUNT",
+   "flags": [
+    "found"
+   ]
+  }
+ ]
+}
