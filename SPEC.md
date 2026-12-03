@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.0 · 2026-12-03 · Owner: Carls Dale Escalo (IT)
+Version 1.1 · 2026-12-03 (simplified duplicate handling, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -41,7 +41,7 @@ The IT department only, on desktop browsers (Chrome/Edge). It must also be usabl
   /core                    pure TypeScript, no React, no DOM
     parseSamooha.ts
     parsePack.ts
-    process.ts             matching, modes, numbering, flags
+    process.ts             matching, numbering, duplicate fix, flags
     writeOutput.ts
     types.ts
   /worker/processor.worker.ts
@@ -95,32 +95,40 @@ Parsing rules:
 ### 5.1 Matching key
 `key = normalize(locator) + "|" + normalize(product)`, where `normalize` trims, collapses inner whitespace and uppercases. The Samooha index maps each key to its **distinct, non-empty** batch values, in file order.
 
-### 5.2 Per-row resolution (before modes)
+### 5.2 Per-row resolution
 | Samooha batches for key | Result | Flag |
 |---|---|---|
 | exactly 1 | use it | `found` |
 | 0 (key missing, or only empty batches) | needs a generated batch | `na` |
 | 2 or more | user must choose one of the batches or "Generate STK" | `conflict` |
 
-### 5.3 Batch mode (user setting, default `keep`)
-| Mode | UI label | Behaviour |
-|---|---|---|
-| `keep` | Use Samooha batches | Only `na` rows (and conflicts set to Generate) get generated batches |
-| `dup` | Fix duplicates | Also generate for every row whose batch is a **duplicate** (§5.5). Use when Samooha rejects the file for duplicates |
-| `all` | Replace all with STK numbers | Every row gets a generated batch. Conflicts need no choice |
+### 5.3 When a row gets a generated (STK) batch
+There is no mode switch. A row gets a generated batch when any of these is true:
+1. It is `na` (no Samooha batch for its Locator + Product).
+2. It is a `conflict` and the user chose "Generate STK".
+3. The user clicked **"Give them STK numbers"** on the duplicate banner and the row is in a duplicate group (§5.5).
+4. The user chose **"Replace this batch on all rows"** for its batch (§5.7).
+5. The user turned on **"Replace all with STK numbers"** under More options (§5.7). Every row gets one, and conflicts need no choice.
+
+Processing options (internal names): `fixDuplicates: boolean` (default false), `replaceAll: boolean` (default false), `bulkReplaced: string[]` (default empty), `conflictChoices`.
 
 ### 5.4 Generated batch numbers
 - Format: `{prefix}-{n}`, where `prefix` is the stock take name (trimmed, uppercased) and `n` is the counter.
 - **Defaults: start number 0, no padding** → `STK-123456789-0`, `-1`, `-2`, …, `-10`. Optional padding setting: none (default), 2 or 3 digits (`String(n).padStart(d,"0")`).
 - The counter goes up only for rows that receive a generated batch, in Pack row order. Rows that keep a Samooha batch don't use a number.
-- Numbers are recomputed live whenever settings, mode or conflict choices change. They are final at download.
+- Numbers are recomputed live whenever settings, conflict choices or any of the §5.3 actions change. They are final at download.
 - **Name clash check**: if a generated value already exists as a batch anywhere in the Samooha export, flag the row `clash` and show a warning (this happens if a stock take name is reused). Do not block the download.
 
 ### 5.5 Duplicate batch check (Samooha import rule)
-This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate","Unique")`.
-- Computed on the batch values *after* §5.2 and conflict choices, *before* the `dup` and `all` replacements.
-- **Duplicate key** (setting, default `batch`): `batch` | `product+batch` | `locator+product+batch`. A row is a duplicate when its key value occurs on 2 or more rows. Rows without a batch are never duplicates.
-- Every row in a duplicate group is flagged `duplicateBatch`, in all modes. In `dup` mode, **every** row of each group is replaced (not "keep the first"). This matches the legacy output.
+This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate","Unique")`. There are no settings.
+- **Rule:** a row is a duplicate when its batch value appears on 2 or more output rows. Matching is exact after trimming. Rows without a batch are never duplicates.
+- Computed on the batch values *after* §5.2, conflict choices and bulk replaces, *before* the duplicate fix and Replace all.
+- Every row in a duplicate group is flagged `duplicateBatch`. The flag stays even after the fix, so the user can see which rows were changed.
+- **Banner:** when at least one duplicate group exists, show one warning banner above the review table:
+  `⚠ {n} rows share the same batch number ({first 3 batch values, then "+ k more"}). Samooha may reject this file.`
+  with one button: **Give them STK numbers**.
+- **Fix:** clicking the button sets `fixDuplicates = true`. **Every** row of each group (not "keep the first") gets a generated number, in row order, from the same counter as N/A rows. This matches the legacy output. The banner then reads `{n} duplicate rows now have STK numbers.` and the button becomes **Undo**, which sets `fixDuplicates = false`.
+- No banner when there are no duplicates. While Replace all is on, the banner is hidden.
 
 ### 5.6 Other flags (indicators only, never change data)
 | Flag | Condition |
@@ -129,14 +137,16 @@ This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate",
 | `duplicateRow` | The same Locator + Product key appears on 2+ Pack rows |
 
 ### 5.7 Bulk replace of one batch
-In the review table the user can choose **"Replace this batch on all rows"** from a batch cell's menu. Every row with that exact batch then gets a generated number (row order). This is for when Samooha refuses one specific batch value. It can be undone per batch from a "Replaced batches" list above the table. It applies in `keep` and `dup` modes; in `all` mode it is redundant.
+In the review table the user can choose **"Replace this batch on all rows"** from a batch cell's menu. Every row with that exact batch then gets a generated number (row order). This is for when Samooha refuses one specific batch value. It can be undone per batch from a "Replaced batches" list above the table. It is also available from the **More options** menu (pick a batch from a list).
+
+**Replace all with STK numbers** is a toggle in the **More options** menu above the table. It is for when Samooha won't accept the batch numbers at all. When it's on, every row gets a generated number in row order, and a small notice reads "All batches replaced with STK numbers" with a **Turn off** link.
 
 ### 5.8 UOM (user setting, default `blank`)
 - `blank`: write UOM exactly as in the Pack file (normally empty).
 - `fill`: fill empty Pack UOM cells from the matched Samooha row. For `na` rows, use the UOM of any Samooha row with the same product; otherwise leave it blank.
 
 ### 5.9 Download gate
-Download is disabled while any `conflict` row has no choice (except in `all` mode). Every other flag is only a warning.
+Download is disabled while any `conflict` row has no choice, unless Replace all is on. Every other flag is only a warning.
 
 ## 6. UI
 
@@ -154,11 +164,11 @@ There are three steps in a left rail. A step can be revisited at any time, and t
 - Padding (None / 2 / 3; default None).
 - Live preview of the first generated value, e.g. `STK-123456789-0`.
 - UOM: Leave blank / Fill from Samooha.
-- Duplicate key: Batch / Product + Batch / Locator + Product + Batch (default Batch).
 - "Process" button → Step 3.
 
 **Step 3: Review & download**
-- **Batch numbers** mode switch: three options with the labels and one-line descriptions from §5.3.
+- **Duplicate banner** (only when duplicates exist), as specified in §5.5.
+- **More options menu** (top right of the table): "Replace a batch on all rows…" and the "Replace all with STK numbers" toggle (§5.7).
 - **Filter chips with counts**: All, Found, N/A, Conflict, Duplicate batch, Zero qty, Duplicate row, Name clash. Clicking a chip filters the table.
 - **Table columns**: Locator, Product, Description, UOM, Qty, Batch Number, Indicators. Generated batches are shown in the accent colour. Conflict rows have a dropdown: their batches plus "Generate STK". Batch cells have the bulk-replace menu (§5.7). Table text can be searched.
 - **Status line**: e.g. "1 conflict to resolve before download", "71 rows share a batch — Samooha may reject the import", or "Ready: 74 rows".
@@ -184,22 +194,22 @@ Visual direction: follow the mock-up in the plan link. Neutral aluminium grey su
 | `samooha-STK-25120001.xlsx` | Samooha export for the 2025 count, rebuilt in the raw export layout (§3). 8 locators, 74 product rows, Document # STK-25120001 |
 | `pack-STK-25120001.xlsx` | The Pack count for the same stock take, 74 rows |
 | `samooha-STK-26120001-test.xlsx` | Real 2026 test export. Use it to test parsing, merged cells, and keys with 2 batches (e.g. OB1-A01 / HMR11106WHT0M has `STK-25120001-6` and `STK-25120245-422`) |
-| `expected-keep.json` | Expected output for mode `keep` |
-| `expected-fix-duplicates.json` | Expected output for mode `dup` |
-| `expected-replace-all.json` | Expected output for mode `all` |
+| `expected-keep.json` | Default: no actions taken |
+| `expected-fix-duplicates.json` | After clicking "Give them STK numbers" (`fixDuplicates: true`) |
+| `expected-replace-all.json` | With "Replace all with STK numbers" on (`replaceAll: true`) |
 
-All expected files use these settings: name `STK-25120001`, start 0, no padding, duplicate key `batch`, UOM `blank`. Each row lists its batch and its flags.
+The `settings.mode` field in these files is from v1.0. Map it as `keep` = default, `dup` = `fixDuplicates: true`, `all` = `replaceAll: true`. All expected files use these settings: name `STK-25120001`, start 0, no padding, UOM `blank`. Each row lists its batch and its flags.
 
 Expected totals for the 2025 pair:
-| Mode | Rows | Generated | Kept Samooha batch |
+| Scenario | Rows | Generated | Kept Samooha batch |
 |---|---|---|---|
-| keep | 74 | 1 (OB1-A03 / HMR11066WHT0M → `STK-25120001-0`) | 73 |
-| dup | 74 | 72 | 2 (`SARD-25090065`, `PUI-000001285`) |
-| all | 74 | 74 | 0 |
+| default | 74 | 1 (OB1-A03 / HMR11066WHT0M → `STK-25120001-0`) | 73 |
+| fix duplicates | 74 | 72 | 2 (`SARD-25090065`, `PUI-000001285`) |
+| replace all | 74 | 74 | 0 |
 
-Flags in every mode: found 73, na 1, duplicateBatch 71 (all `PUI-000001495`), zeroQty 1, conflict 0.
+Flags in every scenario: found 73, na 1, duplicateBatch 71 (all `PUI-000001495`), zeroQty 1, conflict 0.
 
-Note: `dup` mode reproduces the team's hand-made legacy output, with two deliberate differences. The legacy file dropped the zero-quantity row (the app keeps it), so its numbers from `-22` onward are one lower. The legacy file also had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
+Note: the duplicate fix reproduces the team's hand-made legacy output, with two deliberate differences. The legacy file dropped the zero-quantity row (the app keeps it), so its numbers from `-22` onward are one lower. The legacy file also had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
 
 ## 9. Security & privacy
 
@@ -214,10 +224,10 @@ Note: `dup` mode reproduces the team's hand-made legacy output, with two deliber
 
 ## 10. Acceptance criteria
 
-1. For each of the three modes, running core `process()` on the 2025 fixture pair produces output identical to its expected JSON (batch values and flags, row by row).
+1. For each of the three scenarios (default, fix duplicates, replace all), running core `process()` on the 2025 fixture pair produces output identical to its expected JSON (batch values and flags, row by row).
 2. Parsing the 2026 test export gives the correct locator for every product row, finds Document # `STK-26120001`, and creates `conflict` rows for keys with 2 batches.
 3. The downloaded .xlsx reopens with the 9 exact headers, numeric quantities and real dates, and its batches match what the review table showed.
-4. Changing the start number, padding, mode, a conflict choice or a bulk replace updates the batch numbers immediately and keeps them contiguous in row order.
+4. Changing the start number, padding, a conflict choice, the duplicate fix, Replace all or a bulk replace updates the batch numbers immediately and keeps them contiguous in row order.
 5. With DevTools open, a full upload → download run makes **zero** network requests after the initial page load.
 6. A 10,000-row Pack file processes in under 3 seconds on an office PC, and the table scrolls smoothly.
 7. Every error case in §6 shows its message instead of a blank or crashed screen.
@@ -225,9 +235,17 @@ Note: `dup` mode reproduces the team's hand-made legacy output, with two deliber
 
 ## 11. Open items (defaults apply until decided)
 
-1. **Samooha's duplicate rule**: is it batch alone, Product + Batch, or Locator + Product + Batch? Default: batch alone (setting in §5.5).
-2. **Access protection**: Vercel Deployment Protection (which options depend on the plan) or hosting on the company servers managed by Kollab. The build is static either way.
-3. **Raw Samooha export format**: confirm it is always .xlsx with the §3 layout. Re-check the parser if the system exports .xls or .csv differently.
+1. **Access protection**: Vercel Deployment Protection (which options depend on the plan) or hosting on the company servers managed by Kollab. The build is static either way.
+2. **Raw Samooha export format**: confirm it is always .xlsx with the §3 layout. Re-check the parser if the system exports .xls or .csv differently.
 
 ## 12. Out of scope
 User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout.
+
+## 13. Changelog
+
+**v1.1 (2026-12-03): simplified duplicate handling**
+- Removed the 3-option "Batch numbers" mode switch (`keep` / `dup` / `all`).
+- Removed the "Duplicate key" setting. A duplicate is always the same batch on 2+ rows.
+- Added the duplicate banner with a single "Give them STK numbers" / "Undo" button (§5.5).
+- Moved "Replace all with STK numbers" into a More options menu, beside "Replace a batch on all rows" (§5.7).
+- Expected outputs are unchanged. Only how the user triggers them changed.
