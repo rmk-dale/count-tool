@@ -1,6 +1,6 @@
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { formatGeneratedBatch } from '../core/process';
-import type { DuplicateKey, PaddingOption, ProcessSettings, UomMode } from '../core/types';
+import type { PaddingOption, ProcessSettings, UomMode } from '../core/types';
 
 interface SettingsStepProps {
   settings: ProcessSettings;
@@ -59,24 +59,6 @@ export function SettingsStep({
     },
   ];
 
-  const dupKeyOptions: Array<{ value: DuplicateKey; label: string; desc: string }> = [
-    {
-      value: 'batch',
-      label: 'Batch',
-      desc: 'Flag rows when the same batch number appears on 2+ rows.',
-    },
-    {
-      value: 'product+batch',
-      label: 'Product + Batch',
-      desc: 'Flag rows when the same product and batch appear on 2+ rows.',
-    },
-    {
-      value: 'locator+product+batch',
-      label: 'Locator + Product + Batch',
-      desc: 'Flag rows only when locator, product, and batch all repeat.',
-    },
-  ];
-
   return (
     <form
       className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-6 lg:p-8"
@@ -90,7 +72,7 @@ export function SettingsStep({
           Stock take settings
         </h2>
         <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Configure how generated batch numbers, UOM values, and duplicate checks are applied.
+          Configure how generated batch numbers and UOM values are applied.
         </p>
       </div>
 
@@ -240,45 +222,6 @@ export function SettingsStep({
                 role="radio"
                 aria-checked={selected}
                 onClick={() => onChange({ ...settings, uom: opt.value })}
-                className="rounded-lg border p-3.5 text-left transition-colors"
-                style={{
-                  backgroundColor: selected ? 'var(--surface-subtle)' : 'var(--surface-panel)',
-                  borderColor: selected ? 'var(--text-primary)' : 'var(--border-subtle)',
-                }}
-              >
-                <span className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-                  {opt.label}
-                </span>
-                <span className="mt-1 block text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {opt.desc}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Duplicate key card */}
-      <section
-        className="space-y-3 rounded-xl border p-5"
-        style={{
-          backgroundColor: 'var(--surface-elevated)',
-          borderColor: 'var(--border-subtle)',
-        }}
-      >
-        <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          Duplicate batch rule
-        </h3>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3" role="radiogroup" aria-label="Duplicate batch rule">
-          {dupKeyOptions.map((opt) => {
-            const selected = settings.duplicateKey === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => onChange({ ...settings, duplicateKey: opt.value })}
                 className="rounded-lg border p-3.5 text-left transition-colors"
                 style={{
                   backgroundColor: selected ? 'var(--surface-subtle)' : 'var(--surface-panel)',

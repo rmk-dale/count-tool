@@ -35,8 +35,6 @@ export interface PackParseResult {
   rows: PackRow[];
 }
 
-export type BatchMode = 'keep' | 'dup' | 'all';
-export type DuplicateKey = 'batch' | 'product+batch' | 'locator+product+batch';
 export type UomMode = 'blank' | 'fill';
 export type PaddingOption = 0 | 2 | 3;
 
@@ -47,14 +45,13 @@ export type RowFlag =
   | 'duplicateBatch'
   | 'zeroQty'
   | 'duplicateRow'
-  | 'clash';
+  | 'clash'
+  | 'otherLocator';
 
 export interface ProcessSettings {
   stockTakeName: string;
   startNumber: number;
   padding: PaddingOption;
-  mode: BatchMode;
-  duplicateKey: DuplicateKey;
   uom: UomMode;
 }
 
@@ -63,8 +60,10 @@ export type ConflictChoice =
   | { type: 'generate' };
 
 export interface ProcessOverrides {
+  fixDuplicates: boolean;
+  replaceAll: boolean;
+  bulkReplaced: string[];
   conflictChoices: Record<number, ConflictChoice>;
-  replacedBatches: string[];
 }
 
 export interface ProcessedRow {
@@ -90,6 +89,7 @@ export interface ProcessSummary {
   keptCount: number;
   unresolvedConflicts: number;
   flagCounts: Record<RowFlag, number>;
+  duplicateBatchValues: string[];
 }
 
 export interface ProcessResult {

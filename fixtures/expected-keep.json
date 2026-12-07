@@ -344,12 +344,14 @@
    "description": "Slim Fit Round Neck 5+1",
    "uom": null,
    "quantity": 0.0,
-   "batchNumber": "STK-25120001-0",
+   "batchNumber": "PUI-000001495",
    "mfgDate": "2025-12-01",
    "expiryDate": "2030-12-01",
    "remarks": "RECOUNT",
    "flags": [
-    "na",
+    "found",
+    "otherLocator",
+    "duplicateBatch",
     "zeroQty"
    ]
   },

@@ -123,7 +123,8 @@ export function writeExceptionsWorkbook(rows: ProcessedRow[], stockTakeName: str
       r.flags.includes('duplicateBatch') ||
       r.flags.includes('zeroQty') ||
       r.flags.includes('duplicateRow') ||
-      r.flags.includes('clash'),
+      r.flags.includes('clash') ||
+      r.flags.includes('otherLocator'),
   );
   const wb = XLSX.utils.book_new();
   const sheetName = sanitizeSheetName(`${stockTakeName}-exc`);
