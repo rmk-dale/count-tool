@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.3 · 2026-12-07 (automatic batch pick, no conflicts, see §13) · Owner: Carls Dale Escalo (IT)
+Version 1.4 · 2026-12-07 (zero-quantity rows left out of the download, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -109,7 +109,7 @@ The batches below are the key's batches, or, when the key has none, the product'
 Example: Samooha lists OB1-A01 / HMR11106WHT0M twice, with `STK-25120001-6` then `STK-25120245-422` → the row gets `STK-25120001-6`. The same part under OB1-A04 (`STK-25120001-26`) is ignored, because the row's own locator has a batch.
 
 ### 5.3 When a row gets a generated (STK) batch
-There is no mode switch. A row gets a generated batch when any of these is true:
+There is no mode switch. Zero-quantity rows never get a batch (§5.6). Any other row gets a generated batch when any of these is true:
 1. It is `na` (no Samooha batch for its Locator + Product, nor for its Product under any locator).
 2. The user clicked **"Give them STK numbers"** on the duplicate banner and the row is in a duplicate group (§5.5).
 3. The user chose **"Replace this batch on all rows"** for its batch (§5.7).
@@ -126,7 +126,7 @@ Processing options (internal names): `fixDuplicates: boolean` (default false), `
 
 ### 5.5 Duplicate batch check (Samooha import rule)
 This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate","Unique")`. There are no settings.
-- **Rule:** a row is a duplicate when its batch value appears on 2 or more output rows. Matching is exact after trimming. Rows without a batch are never duplicates.
+- **Rule:** a row is a duplicate when its batch value appears on 2 or more output rows. Matching is exact after trimming. Rows without a batch, and zero-quantity rows (not exported, §5.6), are never duplicates.
 - Computed on the batch values *after* §5.2 and bulk replaces, *before* the duplicate fix and Replace all.
 - Every row in a duplicate group is flagged `duplicateBatch`. The flag stays even after the fix, so the user can see which rows were changed.
 - **Banner:** when at least one duplicate group exists, show one warning banner above the review table:
@@ -135,10 +135,10 @@ This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate",
 - **Fix:** clicking the button sets `fixDuplicates = true`. **Every** row of each group (not "keep the first") gets a generated number, in row order, from the same counter as N/A rows. This matches the legacy output. The banner then reads `{n} duplicate rows now have STK numbers.` and the button becomes **Undo**, which sets `fixDuplicates = false`.
 - No banner when there are no duplicates. While Replace all is on, the banner is hidden.
 
-### 5.6 Other flags (indicators only, never change data)
+### 5.6 Other flags
 | Flag | Condition |
 |---|---|
-| `zeroQty` | Quantity is 0 or empty |
+| `zeroQty` | Quantity is 0 or empty. **The row is left out of the downloaded .xlsx.** It stays in the review table (chip "Zero qty · not exported", batch shown as "Not exported") and in Export exceptions. It gets no batch, uses no STK number and is not counted as a duplicate. |
 | `duplicateRow` | The same Locator + Product key appears on 2+ Pack rows |
 | `otherLocator` | The batch came from the product-only fallback (§5.1), not from the row's own locator |
 | `multiBatch` | Samooha had 2+ batches for the row; the first listed was used (§5.2) |
@@ -190,7 +190,7 @@ Visual direction: follow the mock-up in the plan link. Neutral aluminium grey su
 - File name: `{stock take name}.xlsx`. One sheet, named with the stock take name (cut to 31 characters; `[]:*?/\` removed).
 - Columns in this exact order, header in row 1:
   `Locator | Product | Description | UOM | Quantity | Batch Number | Mfg Date | Expiry Date | Remarks`
-- One row per Pack count row, in Pack order. No rows are dropped.
+- One row per Pack count row, in Pack order, except zero-quantity rows, which are left out (§5.6).
 - Quantity is written as a number. Mfg and Expiry dates are written as real Excel dates with format `dd-mmm-yyyy`. Other columns are copied from the Pack file unchanged (§5.8 for UOM).
 - No formulas, styling, extra sheets or helper columns, so Samooha imports it cleanly.
 
@@ -201,7 +201,7 @@ Visual direction: follow the mock-up in the plan link. Neutral aluminium grey su
 | `samooha-STK-25120001.xlsx` | Samooha export for the 2025 count, rebuilt in the raw export layout (§3). 8 locators, 74 product rows, Document # STK-25120001 |
 | `pack-STK-25120001.xlsx` | The Pack count for the same stock take, 74 rows |
 | `samooha-STK-26120001-test.xlsx` | Real 2026 test export. Use it to test parsing, merged cells, and keys with 2 batches (e.g. OB1-A01 / HMR11106WHT0M has `STK-25120001-6` and `STK-25120245-422`) |
-| `samooha-STK-26120001-physical.xls` + `pack-STK-26120001.csv` | 2026 export as .xls and its Pack count as .csv. Tests the product-only fallback: 24 found (12 via another locator, e.g. OB1-A02 / HMH13033HGY28 → `STK-25120002-5`; 5 with multiple batches, first listed used), 50 N/A, 13 duplicateBatch |
+| `samooha-STK-26120001-physical.xls` + `pack-STK-26120001.csv` | 2026 export as .xls and its Pack count as .csv. Tests the product-only fallback: 24 found (12 via another locator, e.g. OB1-A02 / HMH13033HGY28 → `STK-25120002-5`; 5 with multiple batches, first listed used), 50 N/A (1 of them zero qty, so 49 generated), 13 duplicateBatch |
 | `expected-keep.json` | Default: no actions taken |
 | `expected-fix-duplicates.json` | After clicking "Give them STK numbers" (`fixDuplicates: true`) |
 | `expected-replace-all.json` | With "Replace all with STK numbers" on (`replaceAll: true`) |
@@ -211,13 +211,13 @@ The `settings.mode` field in these files is from v1.0. Map it as `keep` = defaul
 Expected totals for the 2025 pair:
 | Scenario | Rows | Generated | Kept Samooha batch |
 |---|---|---|---|
-| default | 74 | 0 | 74 (OB1-A03 / HMR11066WHT0M takes `PUI-000001495` via the fallback) |
-| fix duplicates | 74 | 72 | 2 (`SARD-25090065`, `PUI-000001285`) |
-| replace all | 74 | 74 | 0 |
+| default | 74 (73 downloaded) | 0 | 73 |
+| fix duplicates | 74 (73 downloaded) | 71 | 2 (`SARD-25090065`, `PUI-000001285`) |
+| replace all | 74 (73 downloaded) | 73 | 0 |
 
-Flags in every scenario: found 74, na 0, otherLocator 1, duplicateBatch 72 (all `PUI-000001495`), zeroQty 1, multiBatch 0. (Before v1.2: found 73, na 1, duplicateBatch 71, default generated 1.)
+Flags in every scenario: found 74, na 0, otherLocator 1, duplicateBatch 71 (all `PUI-000001495`), zeroQty 1, multiBatch 0. The zero-qty row is OB1-A03 / HMR11066WHT0M: it has no batch and is not in the download.
 
-Note: the duplicate fix reproduces the team's hand-made legacy output, with two deliberate differences. The legacy file dropped the zero-quantity row (the app keeps it), so its numbers from `-22` onward are one lower. The legacy file also had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
+Note: the duplicate fix reproduces the team's hand-made legacy output, which also dropped the zero-quantity row. One deliberate difference remains: the legacy file had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
 
 ## 9. Security & privacy
 
@@ -234,7 +234,7 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, with two 
 
 1. For each of the three scenarios (default, fix duplicates, replace all), running core `process()` on the 2025 fixture pair produces output identical to its expected JSON (batch values and flags, row by row).
 2. Parsing the 2026 test export gives the correct locator for every product row, finds Document # `STK-26120001`, and uses the first listed batch for keys with 2 batches (OB1-A01 / HMR11106WHT0M → `STK-25120001-6`).
-3. The downloaded .xlsx reopens with the 9 exact headers, numeric quantities and real dates, and its batches match what the review table showed.
+3. The downloaded .xlsx reopens with the 9 exact headers, numeric quantities and real dates, contains no zero-quantity rows, and its batches match what the review table showed.
 4. Changing the start number, padding, the duplicate fix, Replace all or a bulk replace updates the batch numbers immediately and keeps them contiguous in row order.
 5. With DevTools open, a full upload → download run makes **zero** network requests after the initial page load.
 6. A 10,000-row Pack file processes in under 3 seconds on an office PC, and the table scrolls smoothly.
@@ -250,6 +250,10 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, with two 
 User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout.
 
 ## 13. Changelog
+
+**v1.4 (2026-12-07): zero-quantity rows left out of the download**
+- Rows with quantity 0 or empty are flagged `zeroQty` ("Zero qty · not exported", warning tone) and left out of the downloaded .xlsx (§5.6, §7). They stay in the review table and Export exceptions.
+- They get no batch, use no STK number and are not counted as duplicates. 2025 pair: duplicateBatch 72 → 71, fix duplicates generates 71, numbers from `-22` onward are one lower (now matching the legacy file).
 
 **v1.3 (2026-12-07): automatic batch pick, no conflicts**
 - When Samooha has 2+ batches for a row (same locator, or via the product fallback), the first one listed is used automatically (§5.2). Choosing was confusing for users.

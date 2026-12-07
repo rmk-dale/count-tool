@@ -170,8 +170,9 @@ export function processCount(
   // Pass 2: Duplicate batch check (§5.5) — after §5.2 and bulk replaces,
   // before fixDuplicates & replaceAll. Matching is exact after trimming.
   const dupCounts = new Map<string, number>();
+  // Zero-quantity rows are left out of the download (§5.6), so they never count.
   for (const item of intermediate) {
-    if (item.resolvedBatch !== null) {
+    if (item.resolvedBatch !== null && !item.isZeroQty) {
       const trimmed = item.resolvedBatch.trim();
       if (trimmed && !bulkReplacedSet.has(trimmed)) {
         dupCounts.set(trimmed, (dupCounts.get(trimmed) ?? 0) + 1);
@@ -208,13 +209,18 @@ export function processCount(
     const trimmedResolved = resolvedBatch !== null ? resolvedBatch.trim() : null;
     const isBulkReplaced = trimmedResolved !== null && bulkReplacedSet.has(trimmedResolved);
     const isDuplicateBatch =
-      trimmedResolved !== null && !isBulkReplaced && (dupCounts.get(trimmedResolved) ?? 0) >= 2;
+      !item.isZeroQty &&
+      trimmedResolved !== null &&
+      !isBulkReplaced &&
+      (dupCounts.get(trimmedResolved) ?? 0) >= 2;
 
+    // Zero-quantity rows are not exported: no batch, no STK number used up.
     const shouldGenerate =
-      replaceAll ||
+      !item.isZeroQty &&
+      (replaceAll ||
       baseFlag === 'na' ||
-      (fixDuplicates && isDuplicateBatch) ||
-      isBulkReplaced;
+        (fixDuplicates && isDuplicateBatch) ||
+        isBulkReplaced);
 
     let batchNumber: string | null = null;
     let isGenerated = false;
@@ -229,7 +235,7 @@ export function processCount(
       if (index.allBatchesNormalized.has(normalizeKeyPart(batchNumber))) {
         isClash = true;
       }
-    } else {
+    } else if (!item.isZeroQty) {
       batchNumber = resolvedBatch;
       if (batchNumber !== null) keptCount += 1;
     }

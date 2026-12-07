@@ -56,7 +56,7 @@ const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn
   found: { label: 'Found', tone: 'ok' },
   na: { label: 'N/A', tone: 'warn' },
   duplicateBatch: { label: 'Duplicate batch', tone: 'warn' },
-  zeroQty: { label: 'Zero qty', tone: 'neutral' },
+  zeroQty: { label: 'Zero qty · not exported', tone: 'warn' },
   duplicateRow: { label: 'Duplicate row', tone: 'warn' },
   clash: { label: 'Name clash', tone: 'err' },
   otherLocator: { label: 'Other locator', tone: 'warn' },
@@ -256,7 +256,8 @@ export function ReviewStep({
                 }}
                 title={row.batchNumber ?? undefined}
               >
-                {row.batchNumber ?? '—'}
+                {row.batchNumber ??
+                  (row.flags.includes('zeroQty') ? 'Not exported' : '—')}
               </span>
 
               {canBulkReplace && (
@@ -364,7 +365,8 @@ export function ReviewStep({
 
   // Status line (§6)
   let statusTone: 'warn' | 'ok' = 'ok';
-  let statusText = `Ready: ${summary.totalRows.toLocaleString()} rows (${summary.generatedCount.toLocaleString()} generated, ${summary.keptCount.toLocaleString()} kept)`;
+  const exportRowCount = summary.totalRows - summary.flagCounts.zeroQty;
+  let statusText = `Ready: ${exportRowCount.toLocaleString()} rows to download (${summary.generatedCount.toLocaleString()} generated, ${summary.keptCount.toLocaleString()} kept)`;
 
   if (summary.flagCounts.clash > 0) {
     statusTone = 'warn';
@@ -396,6 +398,15 @@ export function ReviewStep({
                 {summary.generatedCount.toLocaleString()} generated
               </span>{' '}
               · {summary.keptCount.toLocaleString()} from Samooha
+              {summary.flagCounts.zeroQty > 0 && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <span className="font-medium" style={{ color: 'var(--warn-text)' }}>
+                    {summary.flagCounts.zeroQty.toLocaleString()} zero qty left out of download
+                  </span>
+                </>
+              )}
             </p>
           </div>
 

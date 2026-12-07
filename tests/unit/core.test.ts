@@ -58,9 +58,9 @@ describe('Core parsing and processing against 2025 fixtures', () => {
   });
 
   it.each([
-    ['default', 'expected-keep.json', { fixDuplicates: false, replaceAll: false }, 0, 74],
-    ['fix duplicates', 'expected-fix-duplicates.json', { fixDuplicates: true, replaceAll: false }, 72, 2],
-    ['replace all', 'expected-replace-all.json', { fixDuplicates: false, replaceAll: true }, 74, 0],
+    ['default', 'expected-keep.json', { fixDuplicates: false, replaceAll: false }, 0, 73],
+    ['fix duplicates', 'expected-fix-duplicates.json', { fixDuplicates: true, replaceAll: false }, 71, 2],
+    ['replace all', 'expected-replace-all.json', { fixDuplicates: false, replaceAll: true }, 73, 0],
   ] as const)(
     'matches %s expected JSON row-by-row (%s)',
     (_scenario, expectedFile, options, expectedGenerated, expectedKept) => {
@@ -81,7 +81,9 @@ describe('Core parsing and processing against 2025 fixtures', () => {
       expect(result.summary.flagCounts.found).toBe(74);
       expect(result.summary.flagCounts.na).toBe(0);
       expect(result.summary.flagCounts.otherLocator).toBe(1);
-      expect(result.summary.flagCounts.duplicateBatch).toBe(72);
+      // The zero-qty row (OB1-A03 / HMR11066WHT0M) is left out of the download,
+      // so it gets no batch and does not count as a duplicate.
+      expect(result.summary.flagCounts.duplicateBatch).toBe(71);
       expect(result.summary.duplicateBatchValues).toEqual(['PUI-000001495']);
       expect(result.summary.flagCounts.zeroQty).toBe(1);
       expect(result.summary.flagCounts.multiBatch).toBe(0);
@@ -308,6 +310,26 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
     expect(fixedRes.summary.flagCounts.duplicateBatch).toBe(2);
     expect(fixedRes.rows.map((r) => r.batchNumber)).toEqual(['STK-X-0', 'STK-X-1', 'STK-X-2']);
   });
+
+  it('flags zero-qty rows, gives them no batch, skips them in duplicates and numbering, and leaves them out of the download', () => {
+    const rows: PackRow[] = packRows.map((r, i) => (i === 1 ? { ...r, quantity: 0 } : r));
+    const res = processCount(
+      samoohaRows,
+      rows,
+      { stockTakeName: 'STK-X', startNumber: 0, padding: 0, uom: 'blank' },
+      { replaceAll: true },
+    );
+    expect(res.rows[1]?.flags).toContain('zeroQty');
+    expect(res.rows[1]?.batchNumber).toBeNull();
+    expect(res.rows[1]?.isGenerated).toBe(false);
+    expect(res.rows.map((r) => r.batchNumber)).toEqual(['STK-X-0', null, 'STK-X-1']);
+    expect(res.summary.flagCounts.duplicateBatch).toBe(0);
+    expect(res.summary.generatedCount).toBe(2);
+
+    const wb = XLSX.read(writeOutputWorkbook(res.rows, 'STK-X'), { type: 'array' });
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!, { header: 1 });
+    expect(matrix.length).toBe(3); // header + 2 rows
+  });
 });
 
 describe('Output workbook writer', () => {
@@ -337,7 +359,8 @@ describe('Output workbook writer', () => {
     const sheet = wb.Sheets['STK-25120001']!;
     const matrix = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1 });
     expect(matrix[0]).toEqual([...OUTPUT_HEADERS]);
-    expect(matrix.length).toBe(75); // 1 header + 74 rows
+    expect(matrix.length).toBe(74); // 1 header + 73 rows (zero-qty row left out)
+    expect(matrix.some((r) => r[1] === 'HMR11066WHT0M' && r[0] === 'OB1-A03')).toBe(false);
 
     // Check first data row types: numeric qty, numeric Excel date with dd-mmm-yyyy format
     expect(sheet['E2']?.t).toBe('n');
@@ -356,7 +379,7 @@ describe('Output workbook writer', () => {
     const excSheet = excWb.Sheets[excWb.SheetNames[0]!]!;
     const excMatrix = XLSX.utils.sheet_to_json<unknown[]>(excSheet, { header: 1 });
     expect(excMatrix[0]).toEqual([...OUTPUT_HEADERS, 'Flags']);
-    // 71 duplicateBatch + 1 na/zeroQty = 72 flagged rows (2 clean found rows excluded)
+    // 71 duplicateBatch + 1 zeroQty = 72 flagged rows (2 clean found rows excluded)
     expect(excMatrix.length).toBe(73);
   });
 });
@@ -458,7 +481,9 @@ describe('Product-only fallback when Locator + Product is not in Samooha (§5.1)
     expect(c.na).toBe(50);
     expect(c.otherLocator).toBe(12);
     expect(c.multiBatch).toBe(5);
-    expect(res.summary.generatedCount).toBe(50);
+    // One N/A row has zero quantity: left out of the download, no STK number used.
+    expect(c.zeroQty).toBe(1);
+    expect(res.summary.generatedCount).toBe(49);
     expect(res.summary.keptCount).toBe(24);
   });
 });

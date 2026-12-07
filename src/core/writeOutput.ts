@@ -109,7 +109,11 @@ function buildWorksheet(rows: ProcessedRow[], includeFlags: boolean): XLSX.WorkS
 export function writeOutputWorkbook(rows: ProcessedRow[], stockTakeName: string): Uint8Array {
   const wb = XLSX.utils.book_new();
   const sheetName = sanitizeSheetName(stockTakeName);
-  const ws = buildWorksheet(rows, false);
+  // Zero-quantity rows are flagged in the review but left out of the download (§5.6).
+  const ws = buildWorksheet(
+    rows.filter((r) => !r.flags.includes('zeroQty')),
+    false,
+  );
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
   const raw = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer | Uint8Array;
   return raw instanceof Uint8Array ? raw : new Uint8Array(raw);

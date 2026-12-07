@@ -43,18 +43,18 @@ test('full upload → settings → review → download flow with zero network re
 
   // Duplicate banner appears by default (§5.5)
   await expect(
-    page.getByText(/72 rows share the same batch number \(PUI-000001495\)\. Samooha may reject this file\./i),
+    page.getByText(/71 rows share the same batch number \(PUI-000001495\)\. Samooha may reject this file\./i),
   ).toBeVisible();
   await expect(
-    page.getByText(/72 rows share a batch — Samooha may reject the import/i),
+    page.getByText(/71 rows share a batch — Samooha may reject the import/i),
   ).toBeVisible();
 
   // Click "Give them STK numbers" on the duplicate banner
   await page.getByRole('button', { name: 'Give them STK numbers' }).click();
-  await expect(page.getByText('72 duplicate rows now have STK numbers.')).toBeVisible();
+  await expect(page.getByText('71 duplicate rows now have STK numbers.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
-  await expect(page.getByText(/Ready: 74 rows/i)).toBeVisible();
-  await expect(page.getByText('72 generated', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Ready: 73 rows to download/i)).toBeVisible();
+  await expect(page.getByText('71 generated', { exact: true })).toBeVisible();
 
   // Test Undo -> reverts back to 0 generated (every row has a Samooha batch,
   // OB1-A03 / HMR11066WHT0M via the product-only fallback)
@@ -65,7 +65,7 @@ test('full upload → settings → review → download flow with zero network re
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('menuitemcheckbox', { name: /Replace all with STK numbers/i }).click();
   await expect(page.getByText('All batches replaced with STK numbers')).toBeVisible();
-  await expect(page.getByText('74 generated', { exact: true })).toBeVisible();
+  await expect(page.getByText('73 generated', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeHidden();
 
   // Turn off Replace all -> duplicate banner returns
@@ -74,7 +74,7 @@ test('full upload → settings → review → download flow with zero network re
 
   // Re-apply duplicate fix before downloading
   await page.getByRole('button', { name: 'Give them STK numbers' }).click();
-  await expect(page.getByText('72 generated', { exact: true })).toBeVisible();
+  await expect(page.getByText('71 generated', { exact: true })).toBeVisible();
 
   // Download main .xlsx and inspect it
   const [download] = await Promise.all([
@@ -101,7 +101,7 @@ test('full upload → settings → review → download flow with zero network re
     'Expiry Date',
     'Remarks',
   ]);
-  expect(rows.length).toBe(75);
+  expect(rows.length).toBe(74); // zero-qty row left out
   expect(sheet['F2']?.v).toBe('STK-25120001-0');
 
   // Verify zero external network requests after initial load
