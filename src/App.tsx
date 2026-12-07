@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_OVERRIDES } from './core/process';
 import type {
-  ConflictChoice,
   ProcessOverrides,
   ProcessResult,
   ProcessSettings,
@@ -174,21 +173,6 @@ export function App() {
     [overrides, settings, runProcess],
   );
 
-  const handleConflictChoice = useCallback(
-    (rowIndex: number, choice: ConflictChoice | null) => {
-      const nextChoices = { ...overrides.conflictChoices };
-      if (choice === null) {
-        delete nextChoices[rowIndex];
-      } else {
-        nextChoices[rowIndex] = choice;
-      }
-      const nextOverrides: ProcessOverrides = { ...overrides, conflictChoices: nextChoices };
-      setOverrides(nextOverrides);
-      void runProcess(settings, nextOverrides, false);
-    },
-    [overrides, settings, runProcess],
-  );
-
   const handleBulkReplaceBatch = useCallback(
     (batch: string) => {
       const trimmed = batch.trim();
@@ -322,7 +306,6 @@ export function App() {
               exporting={exporting}
               onSetFixDuplicates={handleSetFixDuplicates}
               onSetReplaceAll={handleSetReplaceAll}
-              onConflictChoice={handleConflictChoice}
               onBulkReplaceBatch={handleBulkReplaceBatch}
               onUndoReplaceBatch={handleUndoReplaceBatch}
               onDownloadMain={() => void handleDownload('main')}
@@ -336,7 +319,7 @@ export function App() {
       <ConfirmDialog
         open={confirmStartOverOpen}
         title="Start over?"
-        description="This will clear both uploaded files, your settings, and all conflict choices from memory."
+        description="This will clear both uploaded files, your settings, and all batch replacements from memory."
         confirmLabel="Clear & start over"
         onConfirm={() => void handleConfirmStartOver()}
         onCancel={() => setConfirmStartOverOpen(false)}

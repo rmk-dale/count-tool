@@ -99,7 +99,6 @@ export const EMPTY_OVERRIDES: ProcessOverrides = {
   fixDuplicates: false,
   replaceAll: false,
   bulkReplaced: [],
-  conflictChoices: {},
 };
 
 export function processCount(
@@ -111,7 +110,6 @@ export function processCount(
   const fixDuplicates = overrides.fixDuplicates ?? false;
   const replaceAll = overrides.replaceAll ?? false;
   const bulkReplaced = overrides.bulkReplaced ?? [];
-  const conflictChoices = overrides.conflictChoices ?? {};
 
   const index = buildSamoohaIndex(samoohaRows);
 
@@ -122,14 +120,13 @@ export function processCount(
     packKeyCounts.set(key, (packKeyCounts.get(key) ?? 0) + 1);
   }
 
-  // Pass 1: Per-row resolution (§5.2) + conflict choices, before dup/all replacements
+  // Pass 1: Per-row resolution (§5.2), before dup/all replacements
   interface IntermediateRow {
     packRow: PackRow;
     key: string;
-    baseFlag: 'found' | 'na' | 'conflict';
-    conflictOptions: string[];
+    baseFlag: 'found' | 'na';
     resolvedBatch: string | null;
-    conflictSetToGenerate: boolean;
+    hasMultipleBatches: boolean;
     isZeroQty: boolean;
     isDuplicateRow: boolean;
     matchedOtherLocator: boolean;
@@ -138,7 +135,8 @@ export function processCount(
   const intermediate: IntermediateRow[] = packRows.map((packRow) => {
     const key = makeLocatorProductKey(packRow.locator, packRow.product);
     // §5.1: Locator + Product first; if that key has no batch, fall back to the
-    // product's batches under any locator (2+ distinct batches → conflict).
+    // product's batches under any locator. 2+ distinct batches → the first one
+    // listed in the Samooha file is used (§5.2), no user choice needed.
     const keyOptions = index.batchesByKey.get(key) ?? [];
     const productOptions =
       keyOptions.length === 0
@@ -147,24 +145,9 @@ export function processCount(
     const matchedOtherLocator = productOptions.length > 0;
     const options = matchedOtherLocator ? productOptions : keyOptions;
 
-    let baseFlag: 'found' | 'na' | 'conflict';
-    let resolvedBatch: string | null = null;
-    let conflictSetToGenerate = false;
-
-    if (options.length === 1) {
-      baseFlag = 'found';
-      resolvedBatch = options[0]!;
-    } else if (options.length === 0) {
-      baseFlag = 'na';
-    } else {
-      baseFlag = 'conflict';
-      const choice = conflictChoices[packRow.index];
-      if (choice?.type === 'batch' && options.includes(choice.value)) {
-        resolvedBatch = choice.value;
-      } else if (choice?.type === 'generate') {
-        conflictSetToGenerate = true;
-      }
-    }
+    const baseFlag: 'found' | 'na' = options.length > 0 ? 'found' : 'na';
+    const resolvedBatch: string | null = options[0] ?? null;
+    const hasMultipleBatches = options.length >= 2;
 
     const isZeroQty =
       packRow.quantity === null || packRow.quantity === 0 || Number.isNaN(packRow.quantity);
@@ -174,9 +157,8 @@ export function processCount(
       packRow,
       key,
       baseFlag,
-      conflictOptions: options.length >= 2 ? options : [],
       resolvedBatch,
-      conflictSetToGenerate,
+      hasMultipleBatches,
       isZeroQty,
       isDuplicateRow,
       matchedOtherLocator,
@@ -185,7 +167,7 @@ export function processCount(
 
   const bulkReplacedSet = new Set(bulkReplaced.map((b) => b.trim()));
 
-  // Pass 2: Duplicate batch check (§5.5) — after §5.2, conflict choices & bulk replaces,
+  // Pass 2: Duplicate batch check (§5.5) — after §5.2 and bulk replaces,
   // before fixDuplicates & replaceAll. Matching is exact after trimming.
   const dupCounts = new Map<string, number>();
   for (const item of intermediate) {
@@ -208,12 +190,11 @@ export function processCount(
   let counter = Math.max(0, Math.floor(settings.startNumber));
   let generatedCount = 0;
   let keptCount = 0;
-  let unresolvedConflicts = 0;
 
   const flagCounts: Record<RowFlag, number> = {
     found: 0,
     na: 0,
-    conflict: 0,
+    multiBatch: 0,
     duplicateBatch: 0,
     zeroQty: 0,
     duplicateRow: 0,
@@ -222,7 +203,7 @@ export function processCount(
   };
 
   const rows: ProcessedRow[] = intermediate.map((item) => {
-    const { packRow, key, baseFlag, conflictOptions, resolvedBatch, conflictSetToGenerate } = item;
+    const { packRow, key, baseFlag, resolvedBatch } = item;
 
     const trimmedResolved = resolvedBatch !== null ? resolvedBatch.trim() : null;
     const isBulkReplaced = trimmedResolved !== null && bulkReplacedSet.has(trimmedResolved);
@@ -232,7 +213,6 @@ export function processCount(
     const shouldGenerate =
       replaceAll ||
       baseFlag === 'na' ||
-      (baseFlag === 'conflict' && conflictSetToGenerate) ||
       (fixDuplicates && isDuplicateBatch) ||
       isBulkReplaced;
 
@@ -251,11 +231,7 @@ export function processCount(
       }
     } else {
       batchNumber = resolvedBatch;
-      if (batchNumber !== null) {
-        keptCount += 1;
-      } else if (baseFlag === 'conflict') {
-        unresolvedConflicts += 1;
-      }
+      if (batchNumber !== null) keptCount += 1;
     }
 
     // UOM (§5.8)
@@ -269,6 +245,7 @@ export function processCount(
 
     const flags: RowFlag[] = [baseFlag];
     if (item.matchedOtherLocator) flags.push('otherLocator');
+    if (item.hasMultipleBatches) flags.push('multiBatch');
     if (isDuplicateBatch) flags.push('duplicateBatch');
     if (item.isZeroQty) flags.push('zeroQty');
     if (item.isDuplicateRow) flags.push('duplicateRow');
@@ -288,7 +265,6 @@ export function processCount(
       batchNumber,
       isGenerated,
       samoohaBatch: resolvedBatch,
-      conflictOptions,
       mfgDate: packRow.mfgDate,
       expiryDate: packRow.expiryDate,
       remarks: packRow.remarks,
@@ -302,7 +278,6 @@ export function processCount(
       totalRows: rows.length,
       generatedCount,
       keptCount,
-      unresolvedConflicts,
       flagCounts,
       duplicateBatchValues,
     },

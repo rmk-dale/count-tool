@@ -119,7 +119,7 @@ export function writeExceptionsWorkbook(rows: ProcessedRow[], stockTakeName: str
   const flaggedRows = rows.filter(
     (r) =>
       r.flags.includes('na') ||
-      r.flags.includes('conflict') ||
+      r.flags.includes('multiBatch') ||
       r.flags.includes('duplicateBatch') ||
       r.flags.includes('zeroQty') ||
       r.flags.includes('duplicateRow') ||

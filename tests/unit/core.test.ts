@@ -76,7 +76,6 @@ describe('Core parsing and processing against 2025 fixtures', () => {
       expect(result.rows).toHaveLength(expected.rows.length);
       expect(result.summary.generatedCount).toBe(expectedGenerated);
       expect(result.summary.keptCount).toBe(expectedKept);
-      expect(result.summary.unresolvedConflicts).toBe(0);
       // OB1-A03 / HMR11066WHT0M is not under OB1-A03 in Samooha, but the product is
       // (OB1-A04, OB1-A05, both PUI-000001495), so the product-only fallback finds it.
       expect(result.summary.flagCounts.found).toBe(74);
@@ -85,7 +84,7 @@ describe('Core parsing and processing against 2025 fixtures', () => {
       expect(result.summary.flagCounts.duplicateBatch).toBe(72);
       expect(result.summary.duplicateBatchValues).toEqual(['PUI-000001495']);
       expect(result.summary.flagCounts.zeroQty).toBe(1);
-      expect(result.summary.flagCounts.conflict).toBe(0);
+      expect(result.summary.flagCounts.multiBatch).toBe(0);
 
       const comparable = result.rows.map((r) => ({
         locator: r.locator,
@@ -105,7 +104,7 @@ describe('Core parsing and processing against 2025 fixtures', () => {
   );
 });
 
-describe('2026 real Samooha export parsing & conflicts', () => {
+describe('2026 real Samooha export parsing & multiple batches', () => {
   const samooha2026 = parseSamooha(readFixtureBuffer('samooha-STK-26120001-test.xlsx'));
 
   it('extracts Document # STK-26120001 and reads merged UOM/Mfg Date cells', () => {
@@ -123,7 +122,7 @@ describe('2026 real Samooha export parsing & conflicts', () => {
     expect(samooha2026.rows.some((r) => r.uom.length > 0)).toBe(true);
   });
 
-  it('creates conflict row for OB1-A01 / HMR11106WHT0M with 2 batches', () => {
+  it('uses the first listed batch for OB1-A01 / HMR11106WHT0M, which has 2 batches (§5.2)', () => {
     const syntheticPack: PackRow[] = [
       {
         index: 0,
@@ -146,33 +145,15 @@ describe('2026 real Samooha export parsing & conflicts', () => {
       uom: 'fill',
     };
 
-    const unresolved = processCount(samooha2026.rows, syntheticPack, settings);
-    expect(unresolved.rows[0]?.flags).toContain('conflict');
-    expect(unresolved.rows[0]?.conflictOptions).toEqual(['STK-25120001-6', 'STK-25120245-422']);
-    expect(unresolved.rows[0]?.batchNumber).toBeNull();
-    expect(unresolved.summary.unresolvedConflicts).toBe(1);
-    expect(unresolved.rows[0]?.uom).toBeTruthy();
+    const res = processCount(samooha2026.rows, syntheticPack, settings);
+    expect(res.rows[0]?.flags).toEqual(['found', 'multiBatch']);
+    expect(res.rows[0]?.batchNumber).toBe('STK-25120001-6');
+    expect(res.rows[0]?.isGenerated).toBe(false);
+    expect(res.rows[0]?.uom).toBeTruthy();
 
-    // Resolve by choosing a batch
-    const resolvedBatch = processCount(samooha2026.rows, syntheticPack, settings, {
-      conflictChoices: { 0: { type: 'batch', value: 'STK-25120001-6' } },
-    });
-    expect(resolvedBatch.rows[0]?.batchNumber).toBe('STK-25120001-6');
-    expect(resolvedBatch.rows[0]?.isGenerated).toBe(false);
-    expect(resolvedBatch.summary.unresolvedConflicts).toBe(0);
-
-    // Resolve by generating
-    const resolvedGen = processCount(samooha2026.rows, syntheticPack, settings, {
-      conflictChoices: { 0: { type: 'generate' } },
-    });
-    expect(resolvedGen.rows[0]?.batchNumber).toBe('STK-26120001-0');
-    expect(resolvedGen.rows[0]?.isGenerated).toBe(true);
-    expect(resolvedGen.summary.unresolvedConflicts).toBe(0);
-
-    // With replaceAll on, conflicts need no choice
+    // Replace all still numbers it
     const allMode = processCount(samooha2026.rows, syntheticPack, settings, { replaceAll: true });
     expect(allMode.rows[0]?.batchNumber).toBe('STK-26120001-0');
-    expect(allMode.summary.unresolvedConflicts).toBe(0);
   });
 });
 
@@ -455,25 +436,29 @@ describe('Product-only fallback when Locator + Product is not in Samooha (§5.1)
     expect(row('OB1-A07', 'HMM11146WHT0M').batchNumber).toBe('STK-25120245-406');
   });
 
-  it('makes a conflict when the product has 2+ batches under other locators', () => {
+  it('uses the first listed batch when the product has 2+ batches under other locators', () => {
     const r = row('OB1-A02', 'HMR11106WHT0L');
-    expect(r.flags).toEqual(['conflict', 'otherLocator']);
-    expect(r.conflictOptions).toEqual(['STK-25120245-421', 'STK-25120001-25']);
-    expect(r.batchNumber).toBeNull();
+    expect(r.flags).toEqual(['found', 'otherLocator', 'multiBatch']);
+    expect(r.batchNumber).toBe('STK-25120245-421');
+    expect(row('OB1-A01', 'HMR11103WHTXL').batchNumber).toBe('PUI-000002156');
+    expect(row('OB1-A08', 'HMR13123WHT2X').batchNumber).toBe('PUI-000001987');
+    expect(row('OB1-A08', 'HMR13123WHTXL').batchNumber).toBe('PUI-000002156');
   });
 
-  it('prefers the same-locator match over the product-only fallback', () => {
+  it('prefers the same locator, and its first listed batch, over other locators', () => {
+    // Samooha: OB1-A01 has STK-25120001-6 and STK-25120245-422; OB1-A04 has STK-25120001-26
     const r = row('OB1-A01', 'HMR11106WHT0M');
-    expect(r.flags).toEqual(['conflict']);
-    expect(r.conflictOptions).toEqual(['STK-25120001-6', 'STK-25120245-422']);
+    expect(r.flags).toEqual(['found', 'multiBatch']);
+    expect(r.batchNumber).toBe('STK-25120001-6');
   });
 
-  it('totals: 19 found (8 via other locator), 5 conflicts (4 via other locator), 50 N/A', () => {
+  it('totals: 24 found (12 via other locator, 5 with multiple batches), 50 N/A, no user choices', () => {
     const c = res.summary.flagCounts;
-    expect(c.found).toBe(19);
-    expect(c.conflict).toBe(5);
+    expect(c.found).toBe(24);
     expect(c.na).toBe(50);
     expect(c.otherLocator).toBe(12);
+    expect(c.multiBatch).toBe(5);
     expect(res.summary.generatedCount).toBe(50);
+    expect(res.summary.keptCount).toBe(24);
   });
 });

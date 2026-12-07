@@ -16,3 +16,7 @@ test-results/
 Thumbs.db
 ~$*.xlsx
 .vercel/
+
+# Local test files dropped in by hand (copies live in fixtures/)
+test files/
+*:Zone.Identifier

@@ -19,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  ConflictChoice,
   ProcessedRow,
   ProcessOverrides,
   ProcessResult,
@@ -35,7 +34,6 @@ interface ReviewStepProps {
   exporting: 'main' | 'exceptions' | null;
   onSetFixDuplicates: (fix: boolean) => void;
   onSetReplaceAll: (replaceAll: boolean) => void;
-  onConflictChoice: (rowIndex: number, choice: ConflictChoice | null) => void;
   onBulkReplaceBatch: (batch: string) => void;
   onUndoReplaceBatch: (batch: string) => void;
   onDownloadMain: () => void;
@@ -57,24 +55,24 @@ function formatDuplicateBatchList(batches: string[]): string {
 const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn' | 'err' }> = {
   found: { label: 'Found', tone: 'ok' },
   na: { label: 'N/A', tone: 'warn' },
-  conflict: { label: 'Conflict', tone: 'err' },
   duplicateBatch: { label: 'Duplicate batch', tone: 'warn' },
   zeroQty: { label: 'Zero qty', tone: 'neutral' },
   duplicateRow: { label: 'Duplicate row', tone: 'warn' },
   clash: { label: 'Name clash', tone: 'err' },
   otherLocator: { label: 'Other locator', tone: 'warn' },
+  multiBatch: { label: 'Multiple batches', tone: 'neutral' },
 };
 
 const FILTER_ORDER: Array<{ id: FilterId; label: string }> = [
   { id: 'all', label: 'All' },
   { id: 'found', label: 'Found' },
   { id: 'na', label: 'N/A' },
-  { id: 'conflict', label: 'Conflict' },
   { id: 'duplicateBatch', label: 'Duplicate batch' },
   { id: 'zeroQty', label: 'Zero qty' },
   { id: 'duplicateRow', label: 'Duplicate row' },
   { id: 'clash', label: 'Name clash' },
   { id: 'otherLocator', label: 'Other locator' },
+  { id: 'multiBatch', label: 'Multiple batches' },
 ];
 
 const columnHelper = createColumnHelper<ProcessedRow>();
@@ -107,7 +105,6 @@ export function ReviewStep({
   exporting,
   onSetFixDuplicates,
   onSetReplaceAll,
-  onConflictChoice,
   onBulkReplaceBatch,
   onUndoReplaceBatch,
   onDownloadMain,
@@ -246,49 +243,6 @@ export function ReviewStep({
         size: 230,
         cell: (info) => {
           const row = info.row.original;
-          const isConflict = row.flags.includes('conflict');
-
-          if (isConflict && !overrides.replaceAll) {
-            const choice = overrides.conflictChoices[row.index];
-            const selectValue =
-              choice?.type === 'generate'
-                ? '__GENERATE__'
-                : choice?.type === 'batch'
-                  ? choice.value
-                  : '';
-
-            return (
-              <div className="flex items-center gap-1.5">
-                <select
-                  aria-label={`Choose batch for ${row.locator} ${row.product}`}
-                  value={selectValue}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (!v) onConflictChoice(row.index, null);
-                    else if (v === '__GENERATE__') onConflictChoice(row.index, { type: 'generate' });
-                    else onConflictChoice(row.index, { type: 'batch', value: v });
-                  }}
-                  className="font-mono-code w-full max-w-[185px] rounded border px-2 py-1 text-xs"
-                  style={{
-                    backgroundColor: 'var(--surface-panel)',
-                    borderColor: selectValue ? 'var(--border-strong)' : 'var(--err-text)',
-                    color: row.isGenerated ? 'var(--accent)' : 'var(--text-primary)',
-                  }}
-                >
-                  <option value="">Choose batch…</option>
-                  {row.conflictOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                  <option value="__GENERATE__">
-                    Generate STK{row.isGenerated && row.batchNumber ? ` (${row.batchNumber})` : ''}
-                  </option>
-                </select>
-              </div>
-            );
-          }
-
           const canBulkReplace =
             !row.isGenerated && Boolean(row.batchNumber) && !overrides.replaceAll;
           const menuOpen = openMenuRowIndex === row.index;
@@ -370,7 +324,7 @@ export function ReviewStep({
         },
       }),
     ],
-    [overrides.replaceAll, overrides.conflictChoices, openMenuRowIndex, onConflictChoice, onBulkReplaceBatch],
+    [overrides.replaceAll, openMenuRowIndex, onBulkReplaceBatch],
   );
 
   const table = useReactTable({
@@ -389,15 +343,14 @@ export function ReviewStep({
   });
 
   const { summary } = result;
-  const downloadDisabled =
-    exporting !== null || (!overrides.replaceAll && summary.unresolvedConflicts > 0);
+  const downloadDisabled = exporting !== null;
 
   const flaggedRowCount = useMemo(
     () =>
       result.rows.filter(
         (r) =>
           r.flags.includes('na') ||
-          r.flags.includes('conflict') ||
+          r.flags.includes('multiBatch') ||
           r.flags.includes('duplicateBatch') ||
           r.flags.includes('zeroQty') ||
           r.flags.includes('duplicateRow') ||
@@ -410,13 +363,10 @@ export function ReviewStep({
   const downloadFileName = `${sanitizeFileName(settings.stockTakeName.toUpperCase())}.xlsx`;
 
   // Status line (§6)
-  let statusTone: 'err' | 'warn' | 'ok' = 'ok';
+  let statusTone: 'warn' | 'ok' = 'ok';
   let statusText = `Ready: ${summary.totalRows.toLocaleString()} rows (${summary.generatedCount.toLocaleString()} generated, ${summary.keptCount.toLocaleString()} kept)`;
 
-  if (!overrides.replaceAll && summary.unresolvedConflicts > 0) {
-    statusTone = 'err';
-    statusText = `${summary.unresolvedConflicts.toLocaleString()} conflict${summary.unresolvedConflicts === 1 ? '' : 's'} to resolve before download`;
-  } else if (summary.flagCounts.clash > 0) {
+  if (summary.flagCounts.clash > 0) {
     statusTone = 'warn';
     statusText = `${summary.flagCounts.clash.toLocaleString()} generated batch${summary.flagCounts.clash === 1 ? '' : 'es'} clash with existing Samooha batches`;
   } else if (
@@ -928,18 +878,13 @@ export function ReviewStep({
           ) : (
             <AlertTriangle
               className="h-4 w-4 shrink-0"
-              style={{ color: statusTone === 'err' ? 'var(--err-text)' : 'var(--warn-text)' }}
+              style={{ color: 'var(--warn-text)' }}
               aria-hidden="true"
             />
           )}
           <span
             style={{
-              color:
-                statusTone === 'err'
-                  ? 'var(--err-text)'
-                  : statusTone === 'warn'
-                    ? 'var(--warn-text)'
-                    : 'var(--text-primary)',
+              color: statusTone === 'warn' ? 'var(--warn-text)' : 'var(--text-primary)',
             }}
           >
             {statusText}

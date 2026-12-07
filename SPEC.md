@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.2 · 2026-12-07 (product-only fallback matching, see §13) · Owner: Carls Dale Escalo (IT)
+Version 1.3 · 2026-12-07 (automatic batch pick, no conflicts, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -104,29 +104,30 @@ The batches below are the key's batches, or, when the key has none, the product'
 |---|---|---|
 | exactly 1 | use it | `found` (+ `otherLocator` if from the fallback) |
 | 0 (neither key nor product has a batch) | needs a generated batch | `na` |
-| 2 or more | user must choose one of the batches or "Generate STK" | `conflict` (+ `otherLocator` if from the fallback) |
+| 2 or more | use the **first one listed** in the Samooha file; no user choice | `found` + `multiBatch` (+ `otherLocator` if from the fallback) |
+
+Example: Samooha lists OB1-A01 / HMR11106WHT0M twice, with `STK-25120001-6` then `STK-25120245-422` → the row gets `STK-25120001-6`. The same part under OB1-A04 (`STK-25120001-26`) is ignored, because the row's own locator has a batch.
 
 ### 5.3 When a row gets a generated (STK) batch
 There is no mode switch. A row gets a generated batch when any of these is true:
-1. It is `na` (no Samooha batch for its Locator + Product).
-2. It is a `conflict` and the user chose "Generate STK".
-3. The user clicked **"Give them STK numbers"** on the duplicate banner and the row is in a duplicate group (§5.5).
-4. The user chose **"Replace this batch on all rows"** for its batch (§5.7).
-5. The user turned on **"Replace all with STK numbers"** under More options (§5.7). Every row gets one, and conflicts need no choice.
+1. It is `na` (no Samooha batch for its Locator + Product, nor for its Product under any locator).
+2. The user clicked **"Give them STK numbers"** on the duplicate banner and the row is in a duplicate group (§5.5).
+3. The user chose **"Replace this batch on all rows"** for its batch (§5.7).
+4. The user turned on **"Replace all with STK numbers"** under More options (§5.7). Every row gets one.
 
-Processing options (internal names): `fixDuplicates: boolean` (default false), `replaceAll: boolean` (default false), `bulkReplaced: string[]` (default empty), `conflictChoices`.
+Processing options (internal names): `fixDuplicates: boolean` (default false), `replaceAll: boolean` (default false), `bulkReplaced: string[]` (default empty).
 
 ### 5.4 Generated batch numbers
 - Format: `{prefix}-{n}`, where `prefix` is the stock take name (trimmed, uppercased) and `n` is the counter.
 - **Defaults: start number 0, no padding** → `STK-123456789-0`, `-1`, `-2`, …, `-10`. Optional padding setting: none (default), 2 or 3 digits (`String(n).padStart(d,"0")`).
 - The counter goes up only for rows that receive a generated batch, in Pack row order. Rows that keep a Samooha batch don't use a number.
-- Numbers are recomputed live whenever settings, conflict choices or any of the §5.3 actions change. They are final at download.
+- Numbers are recomputed live whenever settings or any of the §5.3 actions change. They are final at download.
 - **Name clash check**: if a generated value already exists as a batch anywhere in the Samooha export, flag the row `clash` and show a warning (this happens if a stock take name is reused). Do not block the download.
 
 ### 5.5 Duplicate batch check (Samooha import rule)
 This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate","Unique")`. There are no settings.
 - **Rule:** a row is a duplicate when its batch value appears on 2 or more output rows. Matching is exact after trimming. Rows without a batch are never duplicates.
-- Computed on the batch values *after* §5.2, conflict choices and bulk replaces, *before* the duplicate fix and Replace all.
+- Computed on the batch values *after* §5.2 and bulk replaces, *before* the duplicate fix and Replace all.
 - Every row in a duplicate group is flagged `duplicateBatch`. The flag stays even after the fix, so the user can see which rows were changed.
 - **Banner:** when at least one duplicate group exists, show one warning banner above the review table:
   `⚠ {n} rows share the same batch number ({first 3 batch values, then "+ k more"}). Samooha may reject this file.`
@@ -139,7 +140,8 @@ This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate",
 |---|---|
 | `zeroQty` | Quantity is 0 or empty |
 | `duplicateRow` | The same Locator + Product key appears on 2+ Pack rows |
-| `otherLocator` | The batch (or conflict options) came from the product-only fallback (§5.1), not from the row's own locator |
+| `otherLocator` | The batch came from the product-only fallback (§5.1), not from the row's own locator |
+| `multiBatch` | Samooha had 2+ batches for the row; the first listed was used (§5.2) |
 
 ### 5.7 Bulk replace of one batch
 In the review table the user can choose **"Replace this batch on all rows"** from a batch cell's menu. Every row with that exact batch then gets a generated number (row order). This is for when Samooha refuses one specific batch value. It can be undone per batch from a "Replaced batches" list above the table. It is also available from the **More options** menu (pick a batch from a list).
@@ -151,7 +153,7 @@ In the review table the user can choose **"Replace this batch on all rows"** fro
 - `fill`: fill empty Pack UOM cells from the matched Samooha row. For `na` rows, use the UOM of any Samooha row with the same product; otherwise leave it blank.
 
 ### 5.9 Download gate
-Download is disabled while any `conflict` row has no choice, unless Replace all is on. Every other flag is only a warning.
+Nothing blocks the download. Every flag is only a warning.
 
 ## 6. UI
 
@@ -174,9 +176,9 @@ There are three steps in a left rail. A step can be revisited at any time, and t
 **Step 3: Review & download**
 - **Duplicate banner** (only when duplicates exist), as specified in §5.5.
 - **More options menu** (top right of the table): "Replace a batch on all rows…" and the "Replace all with STK numbers" toggle (§5.7).
-- **Filter chips with counts**: All, Found, N/A, Conflict, Duplicate batch, Zero qty, Duplicate row, Name clash, Other locator. Clicking a chip filters the table.
-- **Table columns**: Locator, Product, Description, UOM, Qty, Batch Number, Indicators. Generated batches are shown in the accent colour. Conflict rows have a dropdown: their batches plus "Generate STK". Batch cells have the bulk-replace menu (§5.7). Table text can be searched.
-- **Status line**: e.g. "1 conflict to resolve before download", "71 rows share a batch — Samooha may reject the import", or "Ready: 74 rows".
+- **Filter chips with counts**: All, Found, N/A, Duplicate batch, Zero qty, Duplicate row, Name clash, Other locator, Multiple batches. Clicking a chip filters the table.
+- **Table columns**: Locator, Product, Description, UOM, Qty, Batch Number, Indicators. Generated batches are shown in the accent colour. Batch cells have the bulk-replace menu (§5.7). Table text can be searched.
+- **Status line**: e.g. "71 rows share a batch — Samooha may reject the import", or "Ready: 74 rows".
 - **Download button**: `Download {name}.xlsx`.
 - **Export exceptions button**: a separate .xlsx with only flagged rows plus a `Flags` column. It is never added to the main output.
 - **Start over button**: clears all state after a confirm dialog built into the page (no `window.confirm`).
@@ -199,7 +201,7 @@ Visual direction: follow the mock-up in the plan link. Neutral aluminium grey su
 | `samooha-STK-25120001.xlsx` | Samooha export for the 2025 count, rebuilt in the raw export layout (§3). 8 locators, 74 product rows, Document # STK-25120001 |
 | `pack-STK-25120001.xlsx` | The Pack count for the same stock take, 74 rows |
 | `samooha-STK-26120001-test.xlsx` | Real 2026 test export. Use it to test parsing, merged cells, and keys with 2 batches (e.g. OB1-A01 / HMR11106WHT0M has `STK-25120001-6` and `STK-25120245-422`) |
-| `samooha-STK-26120001-physical.xls` + `pack-STK-26120001.csv` | 2026 export as .xls and its Pack count as .csv. Tests the product-only fallback: 19 found (8 via another locator, e.g. OB1-A02 / HMH13033HGY28 → `STK-25120002-5`), 5 conflicts (4 via another locator), 50 N/A |
+| `samooha-STK-26120001-physical.xls` + `pack-STK-26120001.csv` | 2026 export as .xls and its Pack count as .csv. Tests the product-only fallback: 24 found (12 via another locator, e.g. OB1-A02 / HMH13033HGY28 → `STK-25120002-5`; 5 with multiple batches, first listed used), 50 N/A, 13 duplicateBatch |
 | `expected-keep.json` | Default: no actions taken |
 | `expected-fix-duplicates.json` | After clicking "Give them STK numbers" (`fixDuplicates: true`) |
 | `expected-replace-all.json` | With "Replace all with STK numbers" on (`replaceAll: true`) |
@@ -213,7 +215,7 @@ Expected totals for the 2025 pair:
 | fix duplicates | 74 | 72 | 2 (`SARD-25090065`, `PUI-000001285`) |
 | replace all | 74 | 74 | 0 |
 
-Flags in every scenario: found 74, na 0, otherLocator 1, duplicateBatch 72 (all `PUI-000001495`), zeroQty 1, conflict 0. (Before v1.2: found 73, na 1, duplicateBatch 71, default generated 1.)
+Flags in every scenario: found 74, na 0, otherLocator 1, duplicateBatch 72 (all `PUI-000001495`), zeroQty 1, multiBatch 0. (Before v1.2: found 73, na 1, duplicateBatch 71, default generated 1.)
 
 Note: the duplicate fix reproduces the team's hand-made legacy output, with two deliberate differences. The legacy file dropped the zero-quantity row (the app keeps it), so its numbers from `-22` onward are one lower. The legacy file also had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
 
@@ -231,9 +233,9 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, with two 
 ## 10. Acceptance criteria
 
 1. For each of the three scenarios (default, fix duplicates, replace all), running core `process()` on the 2025 fixture pair produces output identical to its expected JSON (batch values and flags, row by row).
-2. Parsing the 2026 test export gives the correct locator for every product row, finds Document # `STK-26120001`, and creates `conflict` rows for keys with 2 batches.
+2. Parsing the 2026 test export gives the correct locator for every product row, finds Document # `STK-26120001`, and uses the first listed batch for keys with 2 batches (OB1-A01 / HMR11106WHT0M → `STK-25120001-6`).
 3. The downloaded .xlsx reopens with the 9 exact headers, numeric quantities and real dates, and its batches match what the review table showed.
-4. Changing the start number, padding, a conflict choice, the duplicate fix, Replace all or a bulk replace updates the batch numbers immediately and keeps them contiguous in row order.
+4. Changing the start number, padding, the duplicate fix, Replace all or a bulk replace updates the batch numbers immediately and keeps them contiguous in row order.
 5. With DevTools open, a full upload → download run makes **zero** network requests after the initial page load.
 6. A 10,000-row Pack file processes in under 3 seconds on an office PC, and the table scrolls smoothly.
 7. Every error case in §6 shows its message instead of a blank or crashed screen.
@@ -248,6 +250,11 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, with two 
 User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout.
 
 ## 13. Changelog
+
+**v1.3 (2026-12-07): automatic batch pick, no conflicts**
+- When Samooha has 2+ batches for a row (same locator, or via the product fallback), the first one listed is used automatically (§5.2). Choosing was confusing for users.
+- Removed the `conflict` flag, the "Choose batch…" dropdown, the Conflict filter chip and the download gate (§5.9).
+- New information-only indicator `multiBatch` ("Multiple batches" chip), included in Export exceptions.
 
 **v1.2 (2026-12-07): product-only fallback matching**
 - When Locator + Product has no Samooha batch, match on Product alone across all locators (§5.1). One batch → used; 2+ → conflict for the user to choose.

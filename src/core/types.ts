@@ -41,7 +41,7 @@ export type PaddingOption = 0 | 2 | 3;
 export type RowFlag =
   | 'found'
   | 'na'
-  | 'conflict'
+  | 'multiBatch'
   | 'duplicateBatch'
   | 'zeroQty'
   | 'duplicateRow'
@@ -55,15 +55,10 @@ export interface ProcessSettings {
   uom: UomMode;
 }
 
-export type ConflictChoice =
-  | { type: 'batch'; value: string }
-  | { type: 'generate' };
-
 export interface ProcessOverrides {
   fixDuplicates: boolean;
   replaceAll: boolean;
   bulkReplaced: string[];
-  conflictChoices: Record<number, ConflictChoice>;
 }
 
 export interface ProcessedRow {
@@ -76,7 +71,6 @@ export interface ProcessedRow {
   batchNumber: string | null;
   isGenerated: boolean;
   samoohaBatch: string | null;
-  conflictOptions: string[];
   mfgDate: string | null;
   expiryDate: string | null;
   remarks: string | null;
@@ -87,7 +81,6 @@ export interface ProcessSummary {
   totalRows: number;
   generatedCount: number;
   keptCount: number;
-  unresolvedConflicts: number;
   flagCounts: Record<RowFlag, number>;
   duplicateBatchValues: string[];
 }
