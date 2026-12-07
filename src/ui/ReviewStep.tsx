@@ -8,7 +8,9 @@ import {
 import { useVirtualizer } from '@tanstack/react-virtual';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Download,
   FileWarning,
   MoreHorizontal,
@@ -17,7 +19,6 @@ import {
   X,
 } from 'lucide-react';
 import type {
-  BatchMode,
   ConflictChoice,
   ProcessedRow,
   ProcessOverrides,
@@ -32,7 +33,8 @@ interface ReviewStepProps {
   overrides: ProcessOverrides;
   result: ProcessResult;
   exporting: 'main' | 'exceptions' | null;
-  onChangeMode: (mode: BatchMode) => void;
+  onSetFixDuplicates: (fix: boolean) => void;
+  onSetReplaceAll: (replaceAll: boolean) => void;
   onConflictChoice: (rowIndex: number, choice: ConflictChoice | null) => void;
   onBulkReplaceBatch: (batch: string) => void;
   onUndoReplaceBatch: (batch: string) => void;
@@ -43,24 +45,14 @@ interface ReviewStepProps {
 
 type FilterId = 'all' | RowFlag;
 
-const MODE_OPTIONS: Array<{ value: BatchMode; label: string; description: string }> = [
-  {
-    value: 'keep',
-    label: 'Use Samooha batches',
-    description: 'Only N/A rows (and conflicts set to Generate) get generated batches.',
-  },
-  {
-    value: 'dup',
-    label: 'Fix duplicates',
-    description:
-      'Also generate for every row whose batch is a duplicate. Use when Samooha rejects the file for duplicates.',
-  },
-  {
-    value: 'all',
-    label: 'Replace all with STK numbers',
-    description: 'Every row gets a generated batch. Conflicts need no choice.',
-  },
-];
+function formatDuplicateBatchList(batches: string[]): string {
+  if (batches.length === 0) return '';
+  const firstThree = batches.slice(0, 3);
+  const remaining = batches.length - firstThree.length;
+  return remaining > 0
+    ? `${firstThree.join(', ')}, + ${remaining} more`
+    : firstThree.join(', ');
+}
 
 const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn' | 'err' }> = {
   found: { label: 'Found', tone: 'ok' },
@@ -70,6 +62,7 @@ const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn
   zeroQty: { label: 'Zero qty', tone: 'neutral' },
   duplicateRow: { label: 'Duplicate row', tone: 'warn' },
   clash: { label: 'Name clash', tone: 'err' },
+  otherLocator: { label: 'Other locator', tone: 'warn' },
 };
 
 const FILTER_ORDER: Array<{ id: FilterId; label: string }> = [
@@ -81,6 +74,7 @@ const FILTER_ORDER: Array<{ id: FilterId; label: string }> = [
   { id: 'zeroQty', label: 'Zero qty' },
   { id: 'duplicateRow', label: 'Duplicate row' },
   { id: 'clash', label: 'Name clash' },
+  { id: 'otherLocator', label: 'Other locator' },
 ];
 
 const columnHelper = createColumnHelper<ProcessedRow>();
@@ -111,7 +105,8 @@ export function ReviewStep({
   overrides,
   result,
   exporting,
-  onChangeMode,
+  onSetFixDuplicates,
+  onSetReplaceAll,
   onConflictChoice,
   onBulkReplaceBatch,
   onUndoReplaceBatch,
@@ -122,13 +117,24 @@ export function ReviewStep({
   const [activeFilter, setActiveFilter] = useState<FilterId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [openMenuRowIndex, setOpenMenuRowIndex] = useState<number | null>(null);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [batchPickerOpen, setBatchPickerOpen] = useState(false);
+  const [batchPickerQuery, setBatchPickerQuery] = useState('');
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (openMenuRowIndex === null) return;
-    const handleClickOutside = () => setOpenMenuRowIndex(null);
+    if (openMenuRowIndex === null && !moreMenuOpen) return;
+    const handleClickOutside = () => {
+      setOpenMenuRowIndex(null);
+      setMoreMenuOpen(false);
+      setBatchPickerOpen(false);
+    };
     const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenMenuRowIndex(null);
+      if (e.key === 'Escape') {
+        setOpenMenuRowIndex(null);
+        setMoreMenuOpen(false);
+        setBatchPickerOpen(false);
+      }
     };
     window.addEventListener('click', handleClickOutside);
     window.addEventListener('keydown', handleEsc);
@@ -136,7 +142,29 @@ export function ReviewStep({
       window.removeEventListener('click', handleClickOutside);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, [openMenuRowIndex]);
+  }, [openMenuRowIndex, moreMenuOpen]);
+
+  // Distinct kept Samooha batches available for "Replace a batch on all rows…" (§5.7)
+  const replaceableBatches = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const row of result.rows) {
+      if (!row.isGenerated && row.batchNumber) {
+        const b = row.batchNumber.trim();
+        if (b) {
+          counts.set(b, (counts.get(b) ?? 0) + 1);
+        }
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([batch, count]) => ({ batch, count }))
+      .sort((a, b) => b.count - a.count || a.batch.localeCompare(b.batch));
+  }, [result.rows]);
+
+  const filteredReplaceableBatches = useMemo(() => {
+    const q = batchPickerQuery.trim().toLowerCase();
+    if (!q) return replaceableBatches;
+    return replaceableBatches.filter((item) => item.batch.toLowerCase().includes(q));
+  }, [replaceableBatches, batchPickerQuery]);
 
   const filteredRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -220,7 +248,7 @@ export function ReviewStep({
           const row = info.row.original;
           const isConflict = row.flags.includes('conflict');
 
-          if (isConflict && settings.mode !== 'all') {
+          if (isConflict && !overrides.replaceAll) {
             const choice = overrides.conflictChoices[row.index];
             const selectValue =
               choice?.type === 'generate'
@@ -262,7 +290,7 @@ export function ReviewStep({
           }
 
           const canBulkReplace =
-            !row.isGenerated && Boolean(row.batchNumber) && settings.mode !== 'all';
+            !row.isGenerated && Boolean(row.batchNumber) && !overrides.replaceAll;
           const menuOpen = openMenuRowIndex === row.index;
 
           return (
@@ -342,7 +370,7 @@ export function ReviewStep({
         },
       }),
     ],
-    [settings.mode, overrides.conflictChoices, openMenuRowIndex, onConflictChoice, onBulkReplaceBatch],
+    [overrides.replaceAll, overrides.conflictChoices, openMenuRowIndex, onConflictChoice, onBulkReplaceBatch],
   );
 
   const table = useReactTable({
@@ -362,7 +390,7 @@ export function ReviewStep({
 
   const { summary } = result;
   const downloadDisabled =
-    exporting !== null || (settings.mode !== 'all' && summary.unresolvedConflicts > 0);
+    exporting !== null || (!overrides.replaceAll && summary.unresolvedConflicts > 0);
 
   const flaggedRowCount = useMemo(
     () =>
@@ -373,7 +401,8 @@ export function ReviewStep({
           r.flags.includes('duplicateBatch') ||
           r.flags.includes('zeroQty') ||
           r.flags.includes('duplicateRow') ||
-          r.flags.includes('clash'),
+          r.flags.includes('clash') ||
+          r.flags.includes('otherLocator'),
       ).length,
     [result.rows],
   );
@@ -384,22 +413,29 @@ export function ReviewStep({
   let statusTone: 'err' | 'warn' | 'ok' = 'ok';
   let statusText = `Ready: ${summary.totalRows.toLocaleString()} rows (${summary.generatedCount.toLocaleString()} generated, ${summary.keptCount.toLocaleString()} kept)`;
 
-  if (settings.mode !== 'all' && summary.unresolvedConflicts > 0) {
+  if (!overrides.replaceAll && summary.unresolvedConflicts > 0) {
     statusTone = 'err';
     statusText = `${summary.unresolvedConflicts.toLocaleString()} conflict${summary.unresolvedConflicts === 1 ? '' : 's'} to resolve before download`;
   } else if (summary.flagCounts.clash > 0) {
     statusTone = 'warn';
     statusText = `${summary.flagCounts.clash.toLocaleString()} generated batch${summary.flagCounts.clash === 1 ? '' : 'es'} clash with existing Samooha batches`;
-  } else if (settings.mode === 'keep' && summary.flagCounts.duplicateBatch > 0) {
+  } else if (
+    !overrides.replaceAll &&
+    !overrides.fixDuplicates &&
+    summary.flagCounts.duplicateBatch > 0
+  ) {
     statusTone = 'warn';
     statusText = `${summary.flagCounts.duplicateBatch.toLocaleString()} rows share a batch — Samooha may reject the import`;
   }
+
+  const showDuplicateBanner = summary.flagCounts.duplicateBatch > 0 && !overrides.replaceAll;
+  const dupBatchListText = formatDuplicateBatchList(summary.duplicateBatchValues);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Top controls */}
       <div className="shrink-0 space-y-4 border-b px-6 py-5" style={{ borderColor: 'var(--border-subtle)' }}>
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
               Review &amp; download
@@ -412,55 +448,286 @@ export function ReviewStep({
               · {summary.keptCount.toLocaleString()} from Samooha
             </p>
           </div>
-          <span
-            className="font-mono-code rounded-md border px-2.5 py-1 text-xs font-medium"
+
+          <div className="flex items-center gap-2">
+            <span
+              className="font-mono-code rounded-md border px-2.5 py-1 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--surface-panel)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {settings.stockTakeName.trim().toUpperCase()}
+            </span>
+
+            {/* More options menu (§5.7) */}
+            <div className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={moreMenuOpen}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setOpenMenuRowIndex(null);
+                  setMoreMenuOpen((prev) => {
+                    if (prev) setBatchPickerOpen(false);
+                    return !prev;
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--surface-elevated)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <span>More options</span>
+                <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+
+              {moreMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="More options"
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-xl border p-1.5 shadow-lg"
+                  style={{
+                    backgroundColor: 'var(--surface-elevated)',
+                    borderColor: 'var(--border-strong)',
+                  }}
+                >
+                  {!batchPickerOpen ? (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={overrides.replaceAll || replaceableBatches.length === 0}
+                        onClick={() => {
+                          setBatchPickerQuery('');
+                          setBatchPickerOpen(true);
+                        }}
+                        className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                        style={{
+                          backgroundColor: 'var(--surface-panel)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <span>Replace a batch on all rows…</span>
+                      </button>
+
+                      <div
+                        className="my-1.5 border-t"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      />
+
+                      <button
+                        type="button"
+                        role="menuitemcheckbox"
+                        aria-checked={overrides.replaceAll}
+                        onClick={() => {
+                          onSetReplaceAll(!overrides.replaceAll);
+                          setMoreMenuOpen(false);
+                          setBatchPickerOpen(false);
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors hover:opacity-90"
+                        style={{
+                          backgroundColor: 'var(--surface-panel)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <div>
+                          <span className="block">Replace all with STK numbers</span>
+                          <span
+                            className="mt-0.5 block text-[11px] font-normal"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            Give every row a generated STK batch
+                          </span>
+                        </div>
+                        <span
+                          aria-hidden="true"
+                          className="flex h-4 w-4 shrink-0 items-center justify-center rounded border"
+                          style={{
+                            backgroundColor: overrides.replaceAll
+                              ? 'var(--accent)'
+                              : 'var(--surface-elevated)',
+                            borderColor: overrides.replaceAll
+                              ? 'var(--accent)'
+                              : 'var(--border-strong)',
+                            color: '#ffffff',
+                          }}
+                        >
+                          {overrides.replaceAll && <Check className="h-3 w-3" />}
+                        </span>
+                      </button>
+                    </>
+                  ) : (
+                    <div className="space-y-1.5 p-1">
+                      <div className="flex items-center justify-between gap-2 px-1">
+                        <span
+                          className="text-xs font-semibold"
+                          style={{ color: 'var(--text-primary)' }}
+                        >
+                          Pick a batch to replace
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setBatchPickerOpen(false)}
+                          className="text-[11px] underline"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          Back
+                        </button>
+                      </div>
+
+                      {replaceableBatches.length > 5 && (
+                        <input
+                          type="search"
+                          value={batchPickerQuery}
+                          onChange={(e) => setBatchPickerQuery(e.target.value)}
+                          placeholder="Filter batches…"
+                          aria-label="Filter batches to replace"
+                          className="w-full rounded-md border px-2 py-1 text-xs"
+                          style={{
+                            backgroundColor: 'var(--surface-panel)',
+                            borderColor: 'var(--border-strong)',
+                            color: 'var(--text-primary)',
+                          }}
+                        />
+                      )}
+
+                      <div className="max-h-52 space-y-1 overflow-y-auto">
+                        {filteredReplaceableBatches.length === 0 ? (
+                          <p
+                            className="px-2 py-3 text-center text-xs"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            No matching batches.
+                          </p>
+                        ) : (
+                          filteredReplaceableBatches.map(({ batch, count }) => (
+                            <button
+                              key={batch}
+                              type="button"
+                              role="menuitem"
+                              onClick={() => {
+                                onBulkReplaceBatch(batch);
+                                setBatchPickerOpen(false);
+                                setMoreMenuOpen(false);
+                              }}
+                              className="flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors hover:opacity-90"
+                              style={{
+                                backgroundColor: 'var(--surface-panel)',
+                                color: 'var(--text-primary)',
+                              }}
+                            >
+                              <span className="font-mono-code truncate font-medium">{batch}</span>
+                              <span
+                                className="shrink-0 text-[11px]"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                {count} {count === 1 ? 'row' : 'rows'}
+                              </span>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Duplicate batch banner (§5.5) */}
+        {showDuplicateBanner && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-xs"
+            style={
+              overrides.fixDuplicates
+                ? {
+                    backgroundColor: 'var(--ok-bg)',
+                    borderColor: 'var(--ok-text)',
+                    color: 'var(--ok-text)',
+                  }
+                : {
+                    backgroundColor: 'var(--warn-bg)',
+                    borderColor: 'var(--warn-text)',
+                    color: 'var(--warn-text)',
+                  }
+            }
+          >
+            <div className="flex items-center gap-2 font-medium">
+              {overrides.fixDuplicates ? (
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {overrides.fixDuplicates
+                  ? `${summary.flagCounts.duplicateBatch.toLocaleString()} duplicate rows now have STK numbers.`
+                  : `${summary.flagCounts.duplicateBatch.toLocaleString()} rows share the same batch number (${dupBatchListText}). Samooha may reject this file.`}
+              </span>
+            </div>
+
+            {overrides.fixDuplicates ? (
+              <button
+                type="button"
+                onClick={() => onSetFixDuplicates(false)}
+                className="shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--surface-elevated)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                Undo
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onSetFixDuplicates(true)}
+                className="shrink-0 rounded-md border px-3 py-1.5 text-xs font-semibold transition-opacity hover:opacity-90"
+                style={{
+                  backgroundColor: 'var(--surface-elevated)',
+                  borderColor: 'var(--warn-text)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                Give them STK numbers
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Replace all notice (§5.7) */}
+        {overrides.replaceAll && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-xs"
             style={{
-              backgroundColor: 'var(--surface-panel)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--surface-elevated)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }}
           >
-            {settings.stockTakeName.trim().toUpperCase()}
-          </span>
-        </div>
-
-        {/* Batch numbers mode switch (§5.3) */}
-        <div
-          className="grid grid-cols-1 gap-2 md:grid-cols-3"
-          role="radiogroup"
-          aria-label="Batch numbers mode"
-        >
-          {MODE_OPTIONS.map((opt) => {
-            const selected = settings.mode === opt.value;
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                onClick={() => onChangeMode(opt.value)}
-                className="rounded-lg border p-3 text-left transition-colors"
-                style={{
-                  backgroundColor: selected ? 'var(--surface-elevated)' : 'var(--surface-panel)',
-                  borderColor: selected ? 'var(--text-primary)' : 'var(--border-subtle)',
-                }}
-              >
-                <span className="block text-xs font-semibold" style={{ color: 'var(--text-primary)' }}>
-                  {opt.label}
-                </span>
-                <span
-                  className="mt-1 block text-[11px] leading-snug"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {opt.description}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+            <span className="font-medium">All batches replaced with STK numbers</span>
+            <button
+              type="button"
+              onClick={() => onSetReplaceAll(false)}
+              className="font-semibold underline hover:opacity-80"
+              style={{ color: 'var(--accent)' }}
+            >
+              Turn off
+            </button>
+          </div>
+        )}
 
         {/* Replaced batches list (§5.7) */}
-        {overrides.replacedBatches.length > 0 && settings.mode !== 'all' && (
+        {overrides.bulkReplaced.length > 0 && !overrides.replaceAll && (
           <div
             className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-xs"
             style={{
@@ -471,7 +738,7 @@ export function ReviewStep({
             <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>
               Replaced batches:
             </span>
-            {overrides.replacedBatches.map((batch) => (
+            {overrides.bulkReplaced.map((batch) => (
               <span
                 key={batch}
                 className="font-mono-code inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs"

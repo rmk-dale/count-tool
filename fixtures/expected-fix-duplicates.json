@@ -349,7 +349,9 @@
    "expiryDate": "2030-12-01",
    "remarks": "RECOUNT",
    "flags": [
-    "na",
+    "found",
+    "otherLocator",
+    "duplicateBatch",
     "zeroQty"
    ]
   },

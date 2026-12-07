@@ -1,5 +1,4 @@
 import type {
-  DuplicateKey,
   PackRow,
   PaddingOption,
   ProcessedRow,
@@ -28,24 +27,10 @@ export function formatGeneratedBatch(
   return `${prefix}-${numStr}`;
 }
 
-export function makeDuplicateKey(
-  duplicateKey: DuplicateKey,
-  locator: string,
-  product: string,
-  batch: string,
-): string {
-  const normBatch = normalizeKeyPart(batch);
-  if (duplicateKey === 'batch') {
-    return normBatch;
-  }
-  if (duplicateKey === 'product+batch') {
-    return `${normalizeKeyPart(product)}|${normBatch}`;
-  }
-  return `${normalizeKeyPart(locator)}|${normalizeKeyPart(product)}|${normBatch}`;
-}
-
 export interface SamoohaIndex {
   batchesByKey: Map<string, string[]>;
+  /** Fallback when Locator + Product is not found: distinct batches per product, any locator. */
+  batchesByProduct: Map<string, string[]>;
   uomByKey: Map<string, string>;
   uomByProduct: Map<string, string>;
   allBatchesNormalized: Set<string>;
@@ -54,6 +39,8 @@ export interface SamoohaIndex {
 export function buildSamoohaIndex(samoohaRows: SamoohaRow[]): SamoohaIndex {
   const batchesByKey = new Map<string, string[]>();
   const seenBatchPerKey = new Map<string, Set<string>>();
+  const batchesByProduct = new Map<string, string[]>();
+  const seenBatchPerProduct = new Map<string, Set<string>>();
   const uomByKey = new Map<string, string>();
   const uomByProduct = new Map<string, string>();
   const allBatchesNormalized = new Set<string>();
@@ -88,22 +75,44 @@ export function buildSamoohaIndex(samoohaRows: SamoohaRow[]): SamoohaIndex {
       }
       list.push(batch);
     }
+
+    let seenProd = seenBatchPerProduct.get(prodKey);
+    if (!seenProd) {
+      seenProd = new Set<string>();
+      seenBatchPerProduct.set(prodKey, seenProd);
+    }
+    if (!seenProd.has(normBatch)) {
+      seenProd.add(normBatch);
+      let list = batchesByProduct.get(prodKey);
+      if (!list) {
+        list = [];
+        batchesByProduct.set(prodKey, list);
+      }
+      list.push(batch);
+    }
   }
 
-  return { batchesByKey, uomByKey, uomByProduct, allBatchesNormalized };
+  return { batchesByKey, batchesByProduct, uomByKey, uomByProduct, allBatchesNormalized };
 }
 
 export const EMPTY_OVERRIDES: ProcessOverrides = {
+  fixDuplicates: false,
+  replaceAll: false,
+  bulkReplaced: [],
   conflictChoices: {},
-  replacedBatches: [],
 };
 
 export function processCount(
   samoohaRows: SamoohaRow[],
   packRows: PackRow[],
   settings: ProcessSettings,
-  overrides: ProcessOverrides = EMPTY_OVERRIDES,
+  overrides: Partial<ProcessOverrides> = EMPTY_OVERRIDES,
 ): ProcessResult {
+  const fixDuplicates = overrides.fixDuplicates ?? false;
+  const replaceAll = overrides.replaceAll ?? false;
+  const bulkReplaced = overrides.bulkReplaced ?? [];
+  const conflictChoices = overrides.conflictChoices ?? {};
+
   const index = buildSamoohaIndex(samoohaRows);
 
   // Count Locator + Product occurrences in Pack for duplicateRow flag (§5.6)
@@ -123,11 +132,20 @@ export function processCount(
     conflictSetToGenerate: boolean;
     isZeroQty: boolean;
     isDuplicateRow: boolean;
+    matchedOtherLocator: boolean;
   }
 
   const intermediate: IntermediateRow[] = packRows.map((packRow) => {
     const key = makeLocatorProductKey(packRow.locator, packRow.product);
-    const options = index.batchesByKey.get(key) ?? [];
+    // §5.1: Locator + Product first; if that key has no batch, fall back to the
+    // product's batches under any locator (2+ distinct batches → conflict).
+    const keyOptions = index.batchesByKey.get(key) ?? [];
+    const productOptions =
+      keyOptions.length === 0
+        ? (index.batchesByProduct.get(normalizeKeyPart(packRow.product)) ?? [])
+        : [];
+    const matchedOtherLocator = productOptions.length > 0;
+    const options = matchedOtherLocator ? productOptions : keyOptions;
 
     let baseFlag: 'found' | 'na' | 'conflict';
     let resolvedBatch: string | null = null;
@@ -140,7 +158,7 @@ export function processCount(
       baseFlag = 'na';
     } else {
       baseFlag = 'conflict';
-      const choice = overrides.conflictChoices[packRow.index];
+      const choice = conflictChoices[packRow.index];
       if (choice?.type === 'batch' && options.includes(choice.value)) {
         resolvedBatch = choice.value;
       } else if (choice?.type === 'generate') {
@@ -161,26 +179,32 @@ export function processCount(
       conflictSetToGenerate,
       isZeroQty,
       isDuplicateRow,
+      matchedOtherLocator,
     };
   });
 
-  // Pass 2: Duplicate batch check (§5.5) — after §5.2 & conflict choices, before dup & all
-  const dupKeyCounts = new Map<string, number>();
+  const bulkReplacedSet = new Set(bulkReplaced.map((b) => b.trim()));
+
+  // Pass 2: Duplicate batch check (§5.5) — after §5.2, conflict choices & bulk replaces,
+  // before fixDuplicates & replaceAll. Matching is exact after trimming.
+  const dupCounts = new Map<string, number>();
   for (const item of intermediate) {
     if (item.resolvedBatch !== null) {
-      const dk = makeDuplicateKey(
-        settings.duplicateKey,
-        item.packRow.locator,
-        item.packRow.product,
-        item.resolvedBatch,
-      );
-      dupKeyCounts.set(dk, (dupKeyCounts.get(dk) ?? 0) + 1);
+      const trimmed = item.resolvedBatch.trim();
+      if (trimmed && !bulkReplacedSet.has(trimmed)) {
+        dupCounts.set(trimmed, (dupCounts.get(trimmed) ?? 0) + 1);
+      }
     }
   }
 
-  const replacedBatchesSet = new Set(overrides.replacedBatches);
+  const duplicateBatchValues: string[] = [];
+  for (const [batch, count] of dupCounts.entries()) {
+    if (count >= 2) {
+      duplicateBatchValues.push(batch);
+    }
+  }
 
-  // Pass 3: Apply mode, bulk-replace, numbering, clash check, and UOM (§5.3, §5.4, §5.7, §5.8)
+  // Pass 3: Apply actions, numbering, clash check, and UOM (§5.3, §5.4, §5.7, §5.8)
   let counter = Math.max(0, Math.floor(settings.startNumber));
   let generatedCount = 0;
   let keptCount = 0;
@@ -194,33 +218,23 @@ export function processCount(
     zeroQty: 0,
     duplicateRow: 0,
     clash: 0,
+    otherLocator: 0,
   };
 
   const rows: ProcessedRow[] = intermediate.map((item) => {
     const { packRow, key, baseFlag, conflictOptions, resolvedBatch, conflictSetToGenerate } = item;
 
+    const trimmedResolved = resolvedBatch !== null ? resolvedBatch.trim() : null;
+    const isBulkReplaced = trimmedResolved !== null && bulkReplacedSet.has(trimmedResolved);
     const isDuplicateBatch =
-      resolvedBatch !== null &&
-      (dupKeyCounts.get(
-        makeDuplicateKey(settings.duplicateKey, packRow.locator, packRow.product, resolvedBatch),
-      ) ?? 0) >= 2;
+      trimmedResolved !== null && !isBulkReplaced && (dupCounts.get(trimmedResolved) ?? 0) >= 2;
 
-    const isBulkReplaced = resolvedBatch !== null && replacedBatchesSet.has(resolvedBatch);
-
-    let shouldGenerate = false;
-    if (settings.mode === 'all') {
-      shouldGenerate = true;
-    } else if (settings.mode === 'dup') {
-      shouldGenerate =
-        baseFlag === 'na' ||
-        (baseFlag === 'conflict' && conflictSetToGenerate) ||
-        isDuplicateBatch ||
-        isBulkReplaced;
-    } else {
-      // 'keep'
-      shouldGenerate =
-        baseFlag === 'na' || (baseFlag === 'conflict' && conflictSetToGenerate) || isBulkReplaced;
-    }
+    const shouldGenerate =
+      replaceAll ||
+      baseFlag === 'na' ||
+      (baseFlag === 'conflict' && conflictSetToGenerate) ||
+      (fixDuplicates && isDuplicateBatch) ||
+      isBulkReplaced;
 
     let batchNumber: string | null = null;
     let isGenerated = false;
@@ -254,6 +268,7 @@ export function processCount(
     }
 
     const flags: RowFlag[] = [baseFlag];
+    if (item.matchedOtherLocator) flags.push('otherLocator');
     if (isDuplicateBatch) flags.push('duplicateBatch');
     if (item.isZeroQty) flags.push('zeroQty');
     if (item.isDuplicateRow) flags.push('duplicateRow');
@@ -289,6 +304,7 @@ export function processCount(
       keptCount,
       unresolvedConflicts,
       flagCounts,
+      duplicateBatchValues,
     },
   };
 }

@@ -41,14 +41,39 @@ test('full upload → settings → review → download flow with zero network re
   await page.getByRole('button', { name: 'Process' }).click();
   await expect(page.getByRole('heading', { name: /Review & download/i })).toBeVisible();
 
-  // Default mode 'keep': 71 duplicate batch warning
+  // Duplicate banner appears by default (§5.5)
   await expect(
-    page.getByText(/71 rows share a batch — Samooha may reject the import/i),
+    page.getByText(/72 rows share the same batch number \(PUI-000001495\)\. Samooha may reject this file\./i),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/72 rows share a batch — Samooha may reject the import/i),
   ).toBeVisible();
 
-  // Switch to 'Fix duplicates' mode
-  await page.getByRole('radio', { name: /Fix duplicates/i }).click();
+  // Click "Give them STK numbers" on the duplicate banner
+  await page.getByRole('button', { name: 'Give them STK numbers' }).click();
+  await expect(page.getByText('72 duplicate rows now have STK numbers.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
   await expect(page.getByText(/Ready: 74 rows/i)).toBeVisible();
+  await expect(page.getByText('72 generated', { exact: true })).toBeVisible();
+
+  // Test Undo -> reverts back to 0 generated (every row has a Samooha batch,
+  // OB1-A03 / HMR11066WHT0M via the product-only fallback)
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('0 generated', { exact: true })).toBeVisible();
+
+  // Test More options -> Replace all with STK numbers -> hides duplicate banner, shows notice
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitemcheckbox', { name: /Replace all with STK numbers/i }).click();
+  await expect(page.getByText('All batches replaced with STK numbers')).toBeVisible();
+  await expect(page.getByText('74 generated', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeHidden();
+
+  // Turn off Replace all -> duplicate banner returns
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeVisible();
+
+  // Re-apply duplicate fix before downloading
+  await page.getByRole('button', { name: 'Give them STK numbers' }).click();
   await expect(page.getByText('72 generated', { exact: true })).toBeVisible();
 
   // Download main .xlsx and inspect it

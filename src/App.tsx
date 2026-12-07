@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_OVERRIDES } from './core/process';
 import type {
-  BatchMode,
   ConflictChoice,
   ProcessOverrides,
   ProcessResult,
@@ -20,8 +19,6 @@ const DEFAULT_SETTINGS: ProcessSettings = {
   stockTakeName: '',
   startNumber: 0,
   padding: 0,
-  mode: 'keep',
-  duplicateKey: 'batch',
   uom: 'blank',
 };
 
@@ -159,13 +156,22 @@ export function App() {
     [result, overrides, runProcess],
   );
 
-  const handleChangeMode = useCallback(
-    (mode: BatchMode) => {
-      const next = { ...settings, mode };
-      setSettings(next);
-      void runProcess(next, overrides, false);
+  const handleSetFixDuplicates = useCallback(
+    (fixDuplicates: boolean) => {
+      const nextOverrides: ProcessOverrides = { ...overrides, fixDuplicates };
+      setOverrides(nextOverrides);
+      void runProcess(settings, nextOverrides, false);
     },
-    [settings, overrides, runProcess],
+    [overrides, settings, runProcess],
+  );
+
+  const handleSetReplaceAll = useCallback(
+    (replaceAll: boolean) => {
+      const nextOverrides: ProcessOverrides = { ...overrides, replaceAll };
+      setOverrides(nextOverrides);
+      void runProcess(settings, nextOverrides, false);
+    },
+    [overrides, settings, runProcess],
   );
 
   const handleConflictChoice = useCallback(
@@ -185,10 +191,11 @@ export function App() {
 
   const handleBulkReplaceBatch = useCallback(
     (batch: string) => {
-      if (overrides.replacedBatches.includes(batch)) return;
+      const trimmed = batch.trim();
+      if (!trimmed || overrides.bulkReplaced.includes(trimmed)) return;
       const nextOverrides: ProcessOverrides = {
         ...overrides,
-        replacedBatches: [...overrides.replacedBatches, batch],
+        bulkReplaced: [...overrides.bulkReplaced, trimmed],
       };
       setOverrides(nextOverrides);
       void runProcess(settings, nextOverrides, false);
@@ -200,7 +207,7 @@ export function App() {
     (batch: string) => {
       const nextOverrides: ProcessOverrides = {
         ...overrides,
-        replacedBatches: overrides.replacedBatches.filter((b) => b !== batch),
+        bulkReplaced: overrides.bulkReplaced.filter((b) => b !== batch),
       };
       setOverrides(nextOverrides);
       void runProcess(settings, nextOverrides, false);
@@ -313,7 +320,8 @@ export function App() {
               overrides={overrides}
               result={result}
               exporting={exporting}
-              onChangeMode={handleChangeMode}
+              onSetFixDuplicates={handleSetFixDuplicates}
+              onSetReplaceAll={handleSetReplaceAll}
               onConflictChoice={handleConflictChoice}
               onBulkReplaceBatch={handleBulkReplaceBatch}
               onUndoReplaceBatch={handleUndoReplaceBatch}

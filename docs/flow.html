@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Count Tool Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* VOICE work: a technical explainer for the IT team
+   IDEA the app's own review screen: aluminium panels, black type, one orange for generated batches
+   PICTURE a swimlane map, main thread above the Web Worker, with a token carrying one Pack row through
+   COLOUR aluminium grey ground, white panels, black ink, orange #ff4f00 for STK numbers only
+   TYPE Geist + Geist Mono for keys and batch values
+   LAYOUT title and the full-width map, then the row tracer, then the rules per stage */
+:root{color-scheme:light dark;--bg:light-dark(#dfe2e5,#131416);--panel:light-dark(#f7f8f9,#1d1f22);--ink:light-dark(#0d0e10,#eef0f2);--mute:light-dark(#555b62,#a2a8ae);--line:light-dark(#b9bec4,#3a3e43);--lane:light-dark(#eceef0,#191b1e);--acc:#ff4f00;--ok:light-dark(#1f7a3a,#5cc77a);--warn:light-dark(#a35a00,#f0a640)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 12px;font-weight:700;text-wrap:balance;max-width:20ch}
+h2{font-size:24px;line-height:1.15;letter-spacing:-.01em;margin:0 0 10px;font-weight:600}
+h3{font-size:17px;margin:0 0 6px;font-weight:600}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:17px;color:var(--mute)}
+code,.mono{font-family:"Geist Mono",ui-monospace,monospace;font-size:.92em;overflow-wrap:anywhere}
+.stk{color:var(--acc);font-weight:500}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end;margin-bottom:20px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.facts div{background:var(--panel);padding:12px 14px}
+.facts b{display:block;font-size:26px;line-height:1.1;font-weight:600}
+.facts span{font-size:13px;color:var(--mute)}
+.map{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+.map svg{display:block;width:100%;min-width:920px;height:auto;color:var(--ink)}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mute);margin-top:10px}
+svg text{font-family:Geist,system-ui,sans-serif;fill:currentColor;paint-order:stroke;stroke:var(--panel);stroke-width:4px;stroke-linejoin:round}
+.trace{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;margin-top:20px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+.pick{display:grid;gap:8px}
+.pick button,.seg button{font:inherit;font-size:15px;text-align:left;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.pick button small{display:block;color:var(--mute);font-size:13px}
+.pick button[aria-pressed=true],.seg button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--lane)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.seg button{font-size:14px;padding:6px 12px;text-align:center}
+.lbl{font-size:13px;color:var(--mute);margin:12px 0 0}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.steps li{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.steps li:first-child{border-top:0;padding-top:0}
+.steps .k{font-size:13px;color:var(--mute);padding-top:2px}
+.steps li.hit .k{color:var(--acc);font-weight:600}
+.result{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 16px;margin-top:12px;padding-top:14px;border-top:2px solid var(--ink)}
+.result .big{font-family:"Geist Mono",monospace;font-size:clamp(22px,3vw,30px);font-weight:500}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+.chip.w{border-color:var(--warn);color:var(--warn)}
+.chip.g{border-color:var(--ok);color:var(--ok)}
+.chip.r{border-color:var(--acc);color:var(--acc)}
+.note{font-size:13px;color:var(--mute);margin-top:10px}
+.stages{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.stage .src{font-size:13px;color:var(--mute);margin-bottom:8px}
+.stage ul{margin:0;padding-left:18px}
+.stage li{margin:3px 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+.cols{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.cols span{font-family:"Geist Mono",monospace;font-size:13px;padding:4px 8px;background:var(--lane);border:1px solid var(--line);border-radius:6px}
+.cols span.b{border-color:var(--acc);color:var(--acc)}
+.alt{background:var(--panel);border-top:1px solid var(--line)}
+.pass{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;align-items:start;padding:22px 0;border-top:1px solid var(--line)}
+.pass:first-of-type{border-top:0}
+.pass .fig2{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+.pass svg{display:block;width:100%;min-width:560px;height:auto;color:var(--ink)}
+.pass ul{margin:0;padding-left:18px}.pass li{margin:4px 0}
+@media(max-width:860px){.pass{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:860px){.top,.trace,.stages{grid-template-columns:minmax(0,1fr)}.pick{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
+@media(max-width:600px){.facts b{font-size:22px}.steps li{grid-template-columns:minmax(0,1fr);gap:2px}table{font-size:13px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<div class="top">
+<div>
+<h1>Two spreadsheets in, one Samooha import file out</h1>
+<p class="lede">Count Tool matches each Pack count row to the Samooha export on Locator + Product, or on the part number alone when that locator has no batch for it, fills in its batch, and numbers the rest from the stock take name. Everything runs in the browser tab: the files go to a Web Worker, never to a server.</p>
+</div>
+<div class="facts" aria-label="2026 test pair, default settings">
+<div><b>19</b><span>found, 8 of them under another locator</span></div>
+<div><b>5</b><span>conflicts to choose</span></div>
+<div><b class="stk">50</b><span>STK numbers for parts not in Samooha</span></div>
+</div>
+</div>
+<figure>
+<div class="map"><svg id="map" viewBox="0 0 1320 540" role="img" aria-label="Flow map: the two input files are read on the main thread, parsed and processed in a Web Worker in three passes, reviewed on the main thread, then written back out as an .xlsx file."></svg></div>
+<figcaption>Black arrows are data; the dashed loop is the user's review actions, which re-run <code>processCount()</code> on every change. Figures above are the 74-row 2026 test pair with default settings.</figcaption>
+</figure>
+</div>
+</header>
+
+<section class="band alt" id="trace">
+<div class="wrap">
+<h2>Trace one Pack row</h2>
+<p>Pick a real row from the fixtures and an action from the review screen. The map above lights the pass that decides its batch.</p>
+<div class="trace">
+<div class="panel">
+<div class="pick" id="pick"></div>
+<p class="lbl">Review action</p>
+<div class="seg" id="mode">
+<button type="button" data-m="keep" aria-pressed="true">None</button>
+<button type="button" data-m="dup" aria-pressed="false">Give them STK numbers</button>
+<button type="button" data-m="all" aria-pressed="false">Replace all</button>
+</div>
+<div id="choiceBox" hidden>
+<p class="lbl" style="margin-top:0">Conflict choice</p>
+<div class="seg" id="choice"></div>
+</div>
+</div>
+<div class="panel" aria-live="polite">
+<ol class="steps" id="steps"></ol>
+<div class="result" id="result"></div>
+<p class="note" id="rnote"></p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="passes">
+<div class="wrap">
+<h2>The three passes, up close</h2>
+<p>Each pass walks every Pack row. The examples are real rows from the 2025 and 2026 test files; the Pass 2 and Pass 3 examples are the 2025 pair, and the Pass 3 run has <b>Give them STK numbers</b> turned on.</p>
+<div class="pass">
+<div>
+<h3>Pass 1 · Resolve</h3>
+<div class="src mono note" style="margin:0 0 8px">process.ts · intermediate = packRows.map(…)</div>
+<p>The row's Locator and Product are normalized into one key and looked up in the Samooha index. If that locator has no batch for the product, the app falls back to the same part number under <b>any</b> locator. The number of distinct batches found decides the row's base flag.</p>
+<ul>
+<li>One batch: taken as is.</li>
+<li>Two or more: a conflict. The user's choice is applied if there is one; otherwise the row stays blank and blocks download.</li>
+<li>None under any locator: left empty for Pass 3 to number.</li>
+<li>A same-locator match always wins. Rows resolved through the fallback are flagged <code>otherLocator</code> so they can be checked.</li>
+</ul>
+<p class="note">Also counted here: how many Pack rows share each key, for the <code>duplicateRow</code> flag, and whether quantity is 0 or empty (<code>zeroQty</code>).</p>
+</div>
+<figure class="fig2"><svg id="p1svg" viewBox="0 0 640 440" role="img" aria-label="Pass 1: the key is looked up by Locator and Product first; if it has no batch, the product is looked up under any locator. One batch gives found, two or more give a conflict, none at all gives na."></svg></figure>
+</div>
+<div class="pass">
+<div>
+<h3>Pass 2 · Duplicate check</h3>
+<div class="src mono note" style="margin:0 0 8px">process.ts · dupCounts</div>
+<p>Counts every resolved batch across all rows, exact after trimming. A batch on 2 or more rows marks every one of those rows <code>duplicateBatch</code>, the Samooha import rule the team used to check with <code>COUNTIF</code>.</p>
+<ul>
+<li>Rows with no batch yet (N/A, unresolved conflicts) are never duplicates.</li>
+<li>Batches the user bulk-replaced are left out of the count.</li>
+<li>Runs before the duplicate fix, so the flag stays on rows the fix changed.</li>
+</ul>
+<p class="note">The fallback can create duplicates: a batch borrowed from another locator is often used by that locator's own Pack row too. In the 2026 test pair this gives 10 rows over 5 batches.</p>
+</div>
+<figure class="fig2"><svg id="p2svg" viewBox="0 0 640 345" role="img" aria-label="Pass 2: 72 rows resolve to PUI-000001495, including row 23 through the product fallback, and form one duplicate group; SARD-25090065 and PUI-000001285 appear once each."></svg></figure>
+</div>
+<div class="pass">
+<div>
+<h3>Pass 3 · Number and flag</h3>
+<div class="src mono note" style="margin:0 0 8px">process.ts · rows = intermediate.map(…)</div>
+<p>One counter walks the rows in Pack order, starting at the start number. A row that should be generated takes the current value and moves the counter on; a row that keeps its Samooha batch uses no number, so the numbers stay contiguous.</p>
+<ul>
+<li>Generated values are checked against every Samooha batch: a match is flagged <code>clash</code>.</li>
+<li>UOM is filled from Samooha here when that setting is on.</li>
+<li>Flags and the summary counts (generated, kept, unresolved conflicts) are tallied for the review screen.</li>
+</ul>
+</div>
+<figure class="fig2"><svg id="p3svg" viewBox="0 0 640 490" role="img" aria-label="Pass 3 with the duplicate fix on: rows 1 to 56 take numbers 0 to 55, row 57 keeps SARD-25090065 and uses no number, so row 58 takes 56; row 74 keeps PUI-000001285."></svg></figure>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+<h2>What each stage does</h2>
+<p>All of <code>src/core</code> is plain TypeScript with no React or DOM, so the worker runs it and the unit tests call it directly against the fixtures.</p>
+<div class="stages">
+<div class="panel stage">
+<h3>1. Upload and parse</h3>
+<div class="src mono">ui/UploadStep.tsx → parseSamooha.ts, parsePack.ts</div>
+<ul>
+<li>Each file is read to an <code>ArrayBuffer</code> and posted to the worker (.xlsx, .xls, .csv, up to 20 MB).</li>
+<li>Samooha: finds the <code>Part Number</code> header, picks up <code>Document #</code> above it, and tracks the current locator: a row with only column A filled starts a new locator.</li>
+<li>Pack: header is the first row with both <code>Locator</code> and <code>Product</code>; every row with both filled is kept, in order.</li>
+</ul>
+</div>
+<div class="panel stage">
+<h3>2. Index Samooha</h3>
+<div class="src mono">process.ts · buildSamoohaIndex()</div>
+<ul>
+<li>Key = <code>normalize(locator) | normalize(product)</code>: trimmed, inner spaces collapsed, uppercased.</li>
+<li>Each key maps to its distinct non-empty batches in file order. UOM is indexed per key and per product.</li>
+<li>A second map holds each product's distinct batches across all locators, for the fallback.</li>
+<li>Every Samooha batch goes into one set, used later for the name clash check.</li>
+</ul>
+</div>
+<div class="panel stage">
+<h3>3. Three passes over the Pack rows</h3>
+<div class="src mono">process.ts · processCount()</div>
+<ul>
+<li><b>Resolve.</b> Locator + Product first, then product under any locator. 1 batch → <code>found</code>; 0 → <code>na</code>; 2+ → <code>conflict</code>, which uses the user's choice if there is one.</li>
+<li><b>Duplicate check.</b> Counts each resolved batch across all rows, skipping bulk-replaced ones. 2+ rows → every row in the group is flagged <code>duplicateBatch</code>.</li>
+<li><b>Number and flag.</b> Walks the rows in Pack order with one counter. A row gets <span class="stk mono">{name}-{n}</span> if it is N/A, a conflict set to Generate, a fixed duplicate, a bulk-replaced batch, or Replace all is on. Then the clash check, UOM fill and remaining flags.</li>
+</ul>
+</div>
+<div class="panel stage">
+<h3>4. Review, then write</h3>
+<div class="src mono">ui/ReviewStep.tsx → writeOutput.ts</div>
+<ul>
+<li>Every conflict choice, the duplicate fix, a bulk replace or Replace all posts a new <code>process</code> message; numbers are recomputed and stay contiguous.</li>
+<li>Download stays disabled while any conflict has no choice, unless Replace all is on.</li>
+<li><code>export</code> returns the .xlsx bytes; the page saves them through a Blob URL and revokes it.</li>
+</ul>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+<h2>When a row gets a generated number</h2>
+<p>The counter starts at the start number (default 0) and moves only for rows that receive a generated batch, so kept Samooha batches never use a number.</p>
+<div class="scroll">
+<table>
+<thead><tr><th>Trigger</th><th>Rows affected</th><th>Set by</th></tr></thead>
+<tbody>
+<tr><td>No Samooha batch for the key, nor for the product under any locator</td><td>That row (<code>na</code>)</td><td>Automatic</td></tr>
+<tr><td>Conflict set to Generate STK</td><td>That row</td><td>Dropdown in the batch cell</td></tr>
+<tr><td>Give them STK numbers</td><td>Every row of every duplicate group</td><td>Duplicate banner (<code>fixDuplicates</code>)</td></tr>
+<tr><td>Replace this batch on all rows</td><td>Every row with that exact batch</td><td>Batch cell menu (<code>bulkReplaced</code>)</td></tr>
+<tr><td>Replace all with STK numbers</td><td>Every row</td><td>More options (<code>replaceAll</code>)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 style="margin-top:28px">Output file</h3>
+<p>One sheet named after the stock take, one row per Pack row in Pack order, no formulas or styling. Quantity is a number; dates are real Excel dates in <code>dd-mmm-yyyy</code>.</p>
+<div class="cols"><span>Locator</span><span>Product</span><span>Description</span><span>UOM</span><span>Quantity</span><span class="b">Batch Number</span><span>Mfg Date</span><span>Expiry Date</span><span>Remarks</span></div>
+<p class="note">Export exceptions writes a separate file with only flagged rows and a Flags column; it never touches the main output.</p>
+</div>
+</section>
+
+<script>
+{
+const svg=document.getElementById('map');
+const N={
+ fileS:{x:16,y:44,w:124,h:58,t:['Samooha export','.xlsx'],kind:'file'},
+ fileP:{x:16,y:116,w:124,h:58,t:['Pack count','.xlsx'],kind:'file'},
+ upload:{x:190,y:74,w:130,h:66,t:['Upload','read to buffer']},
+ settings:{x:540,y:74,w:150,h:66,t:['Settings','name, start, pad, UOM']},
+ review:{x:800,y:74,w:150,h:66,t:['Review','filters, choices']},
+ download:{x:1040,y:74,w:140,h:66,t:['Download','Blob URL']},
+ parseS:{x:190,y:262,w:130,h:62,t:['parseSamooha','locator → rows']},
+ parseP:{x:190,y:420,w:130,h:62,t:['parsePack','rows in order']},
+ index:{x:360,y:262,w:140,h:62,t:['Samooha index','key → batches']},
+ rows:{x:360,y:420,w:140,h:62,t:['Pack rows','key counts']},
+ p1:{x:548,y:330,w:130,h:84,t:['Pass 1','Resolve','found · na · conflict']},
+ p2:{x:712,y:330,w:130,h:84,t:['Pass 2','Duplicate check','batch on 2+ rows']},
+ p3:{x:876,y:330,w:130,h:84,t:['Pass 3','Number + flag','one counter']},
+ write:{x:1050,y:340,w:130,h:64,t:['writeOutput','9 columns']},
+ outM:{x:1206,y:300,w:104,h:58,t:['{name}.xlsx','import file'],kind:'file',acc:1},
+ outE:{x:1206,y:390,w:104,h:58,t:['exceptions','flagged rows'],kind:'file'}
+};
+const cx=n=>n.x+n.w/2,cy=n=>n.y+n.h/2;
+const E=[
+ ['M140 73 H190',''],['M140 145 H165 V120 H190',''],
+ ['M255 140 V262','ArrayBuffer'],['M190 132 H176 V451 H190',''],
+ ['M320 293 H360',''],['M320 451 H360',''],
+ ['M500 293 H524 V350 H548',''],['M500 451 H524 V394 H548',''],
+ ['M678 372 H712',''],['M842 372 H876',''],['M1006 372 H1050',''],
+ ['M1180 352 H1193 V329 H1206',''],['M1180 392 H1193 V419 H1206',''],
+ ['M600 140 V330','process(settings)'],
+ ['M940 330 V140','rows + summary'],
+ ['M1110 140 V340','export'],
+ ['M860 140 V270 H660 V330','',0,1]
+];
+let tok=null,path=[],dec='';
+function node(id,n){
+ const file=n.kind==='file',on=path.includes(id),d=id===dec;
+ const stroke=d||n.acc?'var(--acc)':'currentColor';
+ const sw=d?3:on?2.2:1.2;
+ const fold=file?`<path d="M${n.x+n.w-14} ${n.y} v14 h14" fill="none" stroke="${stroke}" stroke-width="1"/>`:'';
+ const shape=file?`<path d="M${n.x} ${n.y} H${n.x+n.w-14} L${n.x+n.w} ${n.y+14} V${n.y+n.h} H${n.x} Z" fill="var(--panel)" stroke="${stroke}" stroke-width="${sw}"/>`:`<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="8" fill="var(--panel)" stroke="${stroke}" stroke-width="${sw}"/>`;
+ const lines=n.t,big=lines.length===3;
+ const y0=cy(n)-(lines.length-1)*9+4;
+ const tx=lines.map((s,i)=>`<text x="${cx(n)}" y="${y0+i*18}" text-anchor="middle" font-size="${i===(big?1:0)?15:12.5}" font-weight="${i===(big?1:0)?600:400}" ${i!==(big?1:0)?'opacity=".7"':''}>${s}</text>`).join('');
+ return shape+fold+tx;
+}
+function draw(){
+ let h=`<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>`;
+ h+=`<rect x="170" y="22" width="1030" height="150" rx="10" fill="var(--lane)"/><text x="186" y="46" font-size="13" font-weight="600">Main thread · React UI</text>`;
+ h+=`<rect x="170" y="190" width="1030" height="330" rx="10" fill="var(--lane)"/><text x="186" y="214" font-size="13" font-weight="600">Web Worker · src/core</text>`;
+ h+=`<rect x="532" y="300" width="490" height="132" rx="10" fill="none" stroke="currentColor" stroke-dasharray="2 4" opacity=".55"/><text x="1014" y="452" text-anchor="end" font-size="13" opacity=".75">processCount()</text>`;
+ h+=`<text x="16" y="214" font-size="13" opacity=".7">Your PC</text><text x="1310" y="282" text-anchor="end" font-size="13" opacity=".7">Downloads</text>`;
+ h+=`<text x="660" y="508" text-anchor="middle" font-size="13" opacity=".7">No network requests after page load: no server, no storage, closing the tab clears everything</text>`;
+ for(const [d,l,bus,dash] of E){
+  h+=`<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.3" ${dash?'stroke-dasharray="6 5"':''} ${bus?'':'marker-end="url(#ar)"'} opacity="${dash?.8:.85}"/>`;
+  if(l){const m=d.match(/M(\d+) (\d+) V(\d+)$/);if(m){const x=+m[1]+8,y=l==='ArrayBuffer'?246:(+m[2]+ +m[3])/2+4;h+=`<text x="${x}" y="${y}" font-size="13">${l}</text>`}}
+ }
+ h+=`<text x="760" y="262" text-anchor="middle" font-size="13">choices · fix · replace → re-run</text>`;
+ for(const k in N)h+=node(k,N[k]);
+ h+=`<circle id="tok" r="8" fill="var(--acc)" cx="430" cy="451"/>`;
+ svg.innerHTML=h;tok=svg.querySelector('#tok');
+}
+
+const P25='STK-25120001',P26='STK-26120001';
+// Results below are from running processCount() on the fixture files (v1.2 matching).
+const ROWS=[
+ {id:'found',t:'OB1-A07 · HMM11146WHT0M',s:'2025 · one batch, same locator',yr:2025,via:'key',samooha:['OB1-A07: SARD-25090065'],row:57,
+  R:{keep:{none:['SARD-25090065',['found']]},dup:{none:['SARD-25090065',['found']]},all:{none:[P25+'-56',['found']]}}},
+ {id:'dup',t:'OB1-A01 · HMH11013BLK28',s:'2025 · batch shared by 72 rows',yr:2025,via:'key',samooha:['OB1-A01: PUI-000001495'],row:1,dupN:72,
+  R:{keep:{none:['PUI-000001495',['found','duplicateBatch']]},dup:{none:[P25+'-0',['found','duplicateBatch']]},all:{none:[P25+'-0',['found','duplicateBatch']]}}},
+ {id:'other',t:'OB1-A02 · HMH13033HGY28',s:'2026 · only under another locator',yr:2026,via:'product',samooha:['OB1-A01: STK-25120002-5'],row:14,
+  R:{keep:{none:['STK-25120002-5',['found','otherLocator']]},dup:{none:['STK-25120002-5',['found','otherLocator']]},all:{none:[P26+'-13',['found','otherLocator']]}}},
+ {id:'na',t:'OB1-A01 · HMH11013BLK28',s:'2026 · not in Samooha at all',yr:2026,via:'none',samooha:[],row:1,
+  R:{keep:{none:[P26+'-0',['na']]},dup:{none:[P26+'-0',['na']]},all:{none:[P26+'-0',['na']]}}},
+ {id:'conf',t:'OB1-A01 · HMR11106WHT0M',s:'2026 · two batches, same locator',yr:2026,via:'key',samooha:['OB1-A01: STK-25120001-6','OB1-A01: STK-25120245-422','OB1-A04: STK-25120001-26'],row:7,opts:['STK-25120001-6','STK-25120245-422'],
+  R:{keep:{none:[null,['conflict']],'STK-25120001-6':['STK-25120001-6',['conflict']],'STK-25120245-422':['STK-25120245-422',['conflict']],gen:[P26+'-5',['conflict']]},
+     dup:{none:[null,['conflict']],'STK-25120001-6':['STK-25120001-6',['conflict']],'STK-25120245-422':['STK-25120245-422',['conflict']],gen:[P26+'-5',['conflict']]},
+     all:{none:[P26+'-6',['conflict']],'STK-25120001-6':[P26+'-6',['conflict']],'STK-25120245-422':[P26+'-6',['conflict']],gen:[P26+'-6',['conflict']]}}},
+ {id:'conf2',t:'OB1-A02 · HMR11106WHT0L',s:'2026 · two batches, other locators',yr:2026,via:'product',samooha:['OB1-A01: STK-25120245-421','OB1-A04: STK-25120001-25'],row:16,opts:['STK-25120245-421','STK-25120001-25'],
+  R:{keep:{none:[null,['conflict','otherLocator']],'STK-25120245-421':['STK-25120245-421',['conflict','otherLocator']],'STK-25120001-25':['STK-25120001-25',['conflict','otherLocator','duplicateBatch']],gen:[P26+'-10',['conflict','otherLocator']]},
+     dup:{none:[null,['conflict','otherLocator']],'STK-25120245-421':['STK-25120245-421',['conflict','otherLocator']],'STK-25120001-25':[P26+'-11',['conflict','otherLocator','duplicateBatch']],gen:[P26+'-11',['conflict','otherLocator']]},
+     all:{none:[P26+'-15',['conflict','otherLocator']],'STK-25120245-421':[P26+'-15',['conflict','otherLocator']],'STK-25120001-25':[P26+'-15',['conflict','otherLocator','duplicateBatch']],gen:[P26+'-15',['conflict','otherLocator']]}}}
+];
+const ST={row:'other',mode:'keep',choice:'none'};
+const pick=document.getElementById('pick'),steps=document.getElementById('steps'),res=document.getElementById('result'),rnote=document.getElementById('rnote'),choiceBox=document.getElementById('choiceBox'),choice=document.getElementById('choice');
+pick.innerHTML=ROWS.map(r=>`<button type="button" data-r="${r.id}" aria-pressed="false">${r.t}<small>${r.s}</small></button>`).join('');
+const C=v=>`<code>${v}</code>`;
+function compute(){
+ const r=ROWS.find(x=>x.id===ST.row),m=ST.mode,ch=r.opts?ST.choice:'none';
+ const [batch,flags]=r.R[m][ch];
+ const key=r.t.replace(' · ','|'),loc=r.t.split(' · ')[0],prod=r.t.split(' · ')[1];
+ const s=[];
+ const n=r.opts?r.opts.length:r.samooha.length;
+ const list=r.opts?r.opts.map(C).join(', '):r.samooha.map(x=>C(x.split(': ')[1])).join(', ');
+ if(r.via==='key')s.push(['Pass 1',`Key ${C(key)} has ${n===1?'one batch':n+' batches'} under ${loc}: ${list} → <b>${flags[0]}</b>.${r.id==='conf'?' The OB1-A04 batch for this product is not offered: a same-locator match always wins.':''}`]);
+ else if(r.via==='product')s.push(['Pass 1',`Key ${C(key)} has no batch under ${loc}. Fallback: product ${C(prod)} has ${n===1?'one batch':n+' batches'} under other locators (${r.samooha.join(', ')}) → <b>${flags[0]}</b> + <b>otherLocator</b>.`]);
+ else s.push(['Pass 1',`Key ${C(key)} has no batch, and product ${C(prod)} is not under any locator in Samooha → <b>na</b>.`]);
+ if(r.opts)s[0][1]+=ch==='none'?' No choice yet.':ch==='gen'?' User chose Generate STK.':` User chose ${C(ch)}.`;
+ const resolved=r.opts?(ch==='none'||ch==='gen'?null:ch):(r.via==='none'?null:r.samooha[0].split(': ')[1]);
+ const isDup=flags.includes('duplicateBatch');
+ s.push(['Pass 2',isDup?`${C(resolved)} is on ${r.dupN||'2 or more'} output rows → every one is flagged <b>duplicateBatch</b>.`:resolved?`${C(resolved)} is on no other row: not a duplicate.`:'No batch yet, so nothing to compare.']);
+ const gen=!!batch&&batch.startsWith(r.yr===2025?P25:P26)&&batch!==resolved;
+ let decider='p1',why='';
+ if(gen){
+  if(m==='all'){why='Replace all is on, so every row is numbered in Pack order.';decider='p3'}
+  else if(r.via==='none'){why='N/A rows always get a generated number.'}
+  else if(ch==='gen'){why='Conflict set to Generate STK.'}
+  else {why='Give them STK numbers renumbers every row of each duplicate group.';decider='p2'}
+  const num=batch.split('-').pop();
+  s.push(['Pass 3',`${why} The counter reaches this row at <b>${num}</b>${+num>0?`: ${num} earlier row${num==='1'?'':'s'} took a number first.`:'.'}`]);
+  s.push(['Clash check',`${C(batch)} is not a batch anywhere in the Samooha export, so no <b>clash</b> flag.`]);
+ }else{
+  s.push(['Pass 3',batch?'Keeps the Samooha batch and uses no counter number.':'Left blank. Download stays disabled until a choice is made.']);
+  if(!batch)decider='review';
+ }
+ s.push(['Output',batch?`Written to the Batch Number column of Pack row ${r.row}, with its quantity and dates.`:'Nothing to write until the conflict is resolved.']);
+ return {s,flags,batch,gen,decider};
+}
+function noteOf(){const r=ROWS.find(x=>x.id===ST.row),m=ST.mode,ch=ST.choice;
+ if(r.id==='other'&&m!=='all')return 'Before v1.2 this row was N/A and got STK-26120001-11 (or -12 with the conflict above it set to Generate STK).';
+ if(r.id==='conf2'&&ch==='STK-25120001-25')return 'Another Pack row already uses STK-25120001-25 under its own locator, so picking it here creates a duplicate.';
+ if(r.id==='dup'&&m==='keep')return '72 rows share this batch, including OB1-A03 / HMR11066WHT0M, which takes it from OB1-A04 through the fallback. The banner warns that Samooha may reject the file.';
+ if(r.yr===2026&&m==='dup'&&!r.opts)return 'With the fix on, numbering changes for later rows only: this row is unaffected.';
+ return '';}
+function render(){
+ for(const b of pick.children)b.setAttribute('aria-pressed',b.dataset.r===ST.row);
+ for(const b of document.querySelectorAll('#mode button'))b.setAttribute('aria-pressed',b.dataset.m===ST.mode);
+ const r=ROWS.find(x=>x.id===ST.row);
+ choiceBox.hidden=!r.opts;
+ if(r.opts){choice.innerHTML=['none',...r.opts,'gen'].map(o=>`<button type="button" data-c="${o}" aria-pressed="${ST.choice===o}">${o==='gen'?'Generate STK':o==='none'?'Not chosen':o}</button>`).join('')}
+ const o=compute();
+ steps.innerHTML=o.s.map(([k,v])=>`<li class="${(k==='Pass 1'&&o.decider==='p1')||(k==='Pass 2'&&o.decider==='p2')||(k==='Pass 3'&&o.decider==='p3')?'hit':''}"><span class="k">${k}</span><span>${v}</span></li>`).join('');
+ const cls={found:'g',na:'w',conflict:'w',duplicateBatch:'w',zeroQty:'w',otherLocator:'w'};
+ res.innerHTML=`<span class="big ${o.gen?'stk':''}">${o.batch||'(blank)'}</span><span class="chips">${o.flags.map(f=>`<span class="chip ${cls[f]||''}">${f}</span>`).join('')}${o.gen?'<span class="chip r">generated</span>':''}</span>`;
+ rnote.textContent=noteOf();
+ path=o.decider==='review'?['rows','p1','p2','p3','review']:['rows','p1','p2','p3','write','outM'];
+ dec=o.decider;
+ draw();move(path);
+}
+let raf=0;
+function move(path){
+ cancelAnimationFrame(raf);
+ const pts=path.map(k=>[cx(N[k]),k==='review'?N[k].y+N[k].h:N[k].y]);
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const stop=pts.length-1;
+ if(still){tok.setAttribute('cx',pts[stop][0]);tok.setAttribute('cy',pts[stop][1]);return}
+ const segs=[];let tot=0;for(let i=0;i<stop;i++){const d=Math.hypot(pts[i+1][0]-pts[i][0],pts[i+1][1]-pts[i][1]);segs.push(d);tot+=d}
+ const t0=performance.now(),dur=1400;
+ const step=t=>{let p=Math.min(1,(t-t0)/dur);p=1-(1-p)**3;let d=p*tot,i=0;while(i<segs.length-1&&d>segs[i]){d-=segs[i];i++}
+  const f=segs[i]?Math.min(1,d/segs[i]):1;const x=pts[i][0]+(pts[i+1][0]-pts[i][0])*f,y=pts[i][1]+(pts[i+1][1]-pts[i][1])*f;
+  tok.setAttribute('cx',x);tok.setAttribute('cy',y);if(p<1)raf=requestAnimationFrame(step)};
+ raf=requestAnimationFrame(step);
+}
+const box=(x,y,w,h,c,sw)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" fill="var(--panel)" stroke="${c||'currentColor'}" stroke-width="${sw||1.2}"/>`;
+const T=(x,y,t,o)=>{o=o||{};return `<text x="${x}" y="${y}" font-size="${o.s||13}" ${o.a?`text-anchor="${o.a}"`:''} ${o.w?`font-weight="${o.w}"`:''} ${o.m?'font-family="Geist Mono,monospace"':''} ${o.c?`style="fill:${o.c}"`:''} ${o.op?`opacity="${o.op}"`:''}>${t}</text>`};
+const ar=(d,dash)=>`<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.3" marker-end="url(#a2)" ${dash?'stroke-dasharray="5 4"':''}/>`;
+const DEF=`<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor"/></marker></defs>`;
+{
+ let h=DEF;
+ h+=box(150,12,340,52)+T(320,33,'key = normalize(locator) | normalize(product)',{a:'middle',s:12.5,op:.7})+T(320,53,'OB1-A02|HMH13033HGY28',{a:'middle',m:1,w:500});
+ h+=ar('M200 64 V96');
+ h+=box(20,96,270,58)+T(155,119,'1 · Locator + Product',{a:'middle',w:600})+T(155,140,'batchesByKey',{a:'middle',s:12.5,op:.7,m:1});
+ h+=box(350,96,270,58)+T(485,119,'2 · Product, any locator',{a:'middle',w:600})+T(485,140,'batchesByProduct',{a:'middle',s:12.5,op:.7,m:1});
+ h+=ar('M290 125 H350')+T(320,116,'0',{a:'middle',s:12.5});
+ h+=ar('M80 154 V250')+T(88,178,'2+',{s:12.5});
+ h+=ar('M260 154 V250')+T(268,178,'1',{s:12.5});
+ h+=ar('M400 154 V214 H150 V250',1)+T(408,178,'2+',{s:12.5});
+ h+=ar('M460 154 V250',1)+T(468,178,'1',{s:12.5});
+ h+=ar('M560 154 V250')+T(568,178,'0',{s:12.5});
+ const outs=[[12,'conflict','var(--warn)',['user picks a batch','or Generate STK'],['OB1-A01 · HMR11106WHT0M','OB1-A02 · HMR11106WHT0L *']],
+  [224,'found','var(--ok)',['use the batch'],['OB1-A07 · HMM11146WHT0M','→ SARD-25090065','OB1-A02 · HMH13033HGY28 *','→ STK-25120002-5']],
+  [436,'na','var(--warn)',['batch left empty;','Pass 3 numbers it'],['OB1-A01 · HMH11013BLK28','not in Samooha at all']]];
+ for(const [x,f,c,lines,ex] of outs){
+  h+=box(x,250,192,148,c,2)+T(x+14,275,f,{w:700,s:15,c})+lines.map((l,i)=>T(x+14,298+i*18,l,{s:12.5})).join('');
+  const y0=398-ex.length*17;
+  h+=ex.map((l,i)=>T(x+14,y0+i*17+4,l,{s:11.5,op:.75,m:l.startsWith('→')?1:0})).join('');
+ }
+ h+=T(320,424,'dashed = via the product fallback, flagged otherLocator (* in the examples)',{a:'middle',s:12.5,op:.75});
+ document.getElementById('p1svg').innerHTML=h;
+}
+{
+ let h=DEF;
+ h+=T(12,20,'Resolved batch per row',{s:12.5,op:.7})+T(330,20,'Count per batch',{s:12.5,op:.7});
+ const L=[['#1','PUI-000001495',60],['#2','PUI-000001495',60],['⋮ 69 more','PUI-000001495',60,1],['#23','PUI-000001495 *',60],['#57','SARD-25090065',212],['#74','PUI-000001285',264]];
+ L.forEach(([n,b,ty,dots],i)=>{const y=34+i*44;
+  if(dots){h+=T(20,y+20,n,{s:12.5,op:.7});h+=ar(`M248 ${y+15} H300 V${ty+10} H330`);return}
+  h+=box(12,y,236,30,b.startsWith('(')?'var(--line)':null)+T(24,y+20,n,{s:12.5,op:.7})+T(64,y+20,b,{m:1,s:12.5,op:b.startsWith('(')?.6:1});
+  if(ty!=null)h+=ar(`M248 ${y+15} H300 V${ty+10} H330`);
+  else h+=T(260,y+20,'skipped',{s:12.5,op:.7});
+ });
+ const B=[[60,'PUI-000001495',72,'var(--warn)','72 rows → duplicateBatch'],[212,'SARD-25090065',1,'var(--ok)','1 row · unique'],[264,'PUI-000001285',1,'var(--ok)','1 row · unique']];
+ for(const [y,b,n,c,t] of B){const w=Math.max(6,n/72*290);
+  h+=`<rect x="330" y="${y}" width="${w}" height="20" rx="3" fill="${c}" opacity="${n>1?.85:1}"/>`;
+  h+=T(330,y+40,b,{m:1,s:12.5,w:500})+T(620,y+40,t,{a:'end',s:12.5,c:n>1?c:null});
+ }
+ h+=T(12,334,'* #23 OB1-A03 / HMR11066WHT0M: taken from OB1-A04 by the product fallback',{s:12.5,op:.75});
+ document.getElementById('p2svg').innerHTML=h;
+}
+{
+ let h=DEF;
+ h+=T(30,20,'counter',{a:'middle',s:12.5,op:.7})+T(72,20,'Pack row',{s:12.5,op:.7})+T(200,20,'why',{s:12.5,op:.7})+T(420,20,'Batch Number written',{s:12.5,op:.7});
+ const R=[['#1','duplicate group',0],['#2','duplicate group',1],['⋮'],['#22','duplicate group',21],['#23','duplicate group *',22],['#24','duplicate group',23],['⋮'],['#56','duplicate group',55],['#57','unique, kept','SARD-25090065'],['#58','duplicate group',56],['⋮'],['#73','duplicate group',71],['#74','unique, kept','PUI-000001285']];
+ let y=34;
+ h+=`<line x1="30" y1="34" x2="30" y2="${34+10*32+3*20}" stroke="currentColor" stroke-width="2" opacity=".25"/>`;
+ for(const [n,why,v] of R){
+  if(!why){h+=T(30,y+14,'⋮',{a:'middle',op:.6})+T(80,y+14,'⋮',{op:.6});y+=20;continue}
+  const gen=typeof v==='number',cy=y+14;
+  if(gen){h+=`<circle cx="30" cy="${cy}" r="12" fill="var(--acc)"/>`+`<text x="30" y="${cy+4.5}" text-anchor="middle" font-size="12" font-weight="600" style="fill:#fff;stroke:none">${v}</text>`;
+   h+=ar(`M44 ${cy} H66`)}
+  else h+=`<circle cx="30" cy="${cy}" r="5" fill="var(--panel)" stroke="currentColor" stroke-width="1.2" opacity=".6"/>`;
+  h+=box(68,y,520,28,gen?null:'var(--line)')+T(80,cy+4.5,n,{w:600,s:13})+T(200,cy+4.5,why,{s:12.5,c:why==='unique, kept'?'var(--ok)':why.startsWith('na')?'var(--warn)':null})+T(420,cy+4.5,gen?'STK-25120001-'+v:v,{m:1,s:13,c:gen?'var(--acc)':null,w:500});
+  y+=32;
+ }
+ h+=T(320,y+22,'72 generated · 2 kept · counter skips the kept rows, so #58 gets 56',{a:'middle',s:12.5,op:.75});
+ h+=T(320,y+42,'* OB1-A03 / HMR11066WHT0M took PUI-000001495 from OB1-A04 via the fallback',{a:'middle',s:12.5,op:.75});
+ document.getElementById('p3svg').innerHTML=h;
+}
+pick.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ST.row=b.dataset.r;ST.choice='none';render()});
+document.getElementById('mode').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ST.mode=b.dataset.m;render()});
+choice.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;ST.choice=b.dataset.c;render()});
+render();
+}
+</script>
+</body>
+</html>
