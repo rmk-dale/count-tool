@@ -111,6 +111,64 @@ function exportableRows(rows: ProcessedRow[]): ProcessedRow[] {
   return rows.filter((r) => !r.flags.includes('zeroQty'));
 }
 
+export interface CsvFormulaRow {
+  index: number;
+  locator: string;
+  product: string;
+  columns: string[];
+}
+
+const CSV_FORMULA_PREFIXES = new Set(['=', '+', '-', '@', '\t', '\r']);
+
+function isRiskyCsvText(value: string | null): boolean {
+  if (value === null || value.length < 2) return false;
+  return CSV_FORMULA_PREFIXES.has(value[0]!);
+}
+
+/**
+ * Finds exportable rows containing text that Excel could interpret as a formula when opening a CSV (§7.4).
+ */
+export function findCsvFormulaRows(rows: ProcessedRow[]): CsvFormulaRow[] {
+  const result: CsvFormulaRow[] = [];
+  for (const row of exportableRows(rows)) {
+    const columns: string[] = [];
+    const textFields: Array<[string, string | null]> = [
+      ['Locator', row.locator],
+      ['Product', row.product],
+      ['Description', row.description],
+      ['UOM', row.uom],
+      ['Batch Number', row.batchNumber],
+    ];
+    for (const [header, value] of textFields) {
+      if (isRiskyCsvText(value)) {
+        columns.push(header);
+      }
+    }
+    const dateFields: Array<[string, string | null]> = [
+      ['Mfg Date', row.mfgDate],
+      ['Expiry Date', row.expiryDate],
+    ];
+    for (const [header, iso] of dateFields) {
+      const cell = makeDateCell(iso);
+      if (cell?.t === 's' && isRiskyCsvText(String(cell.v))) {
+        columns.push(header);
+      }
+    }
+    if (isRiskyCsvText(row.remarks)) {
+      columns.push('Remarks');
+    }
+    if (columns.length > 0) {
+      result.push({
+        index: row.index,
+        locator: row.locator,
+        product: row.product,
+        columns,
+      });
+    }
+  }
+  return result;
+}
+
 export function writeOutputWorkbook(rows: ProcessedRow[], stockTakeName: string): Uint8Array {
   const wb = XLSX.utils.book_new();
   const sheetName = sanitizeSheetName(stockTakeName);

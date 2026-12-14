@@ -5,9 +5,10 @@ import * as XLSX from 'xlsx';
 import { parsePack } from '../../src/core/parsePack';
 import { parseSamooha } from '../../src/core/parseSamooha';
 import { processCount } from '../../src/core/process';
-import { ParseError, type PackRow, type ProcessSettings, type SamoohaRow } from '../../src/core/types';
+import { ParseError, type PackRow, type ProcessSettings, type ProcessedRow, type SamoohaRow } from '../../src/core/types';
 import {
   OUTPUT_HEADERS,
+  findCsvFormulaRows,
   sanitizeSheetName,
   writeExceptionsWorkbook,
   writeOutputCsv,
@@ -489,6 +490,96 @@ describe('Output workbook writer', () => {
     expect(idx).toBeGreaterThan(-1);
     expect(csvBytes).toContain(0xc3);
     expect(csvBytes).toContain(0xb1);
+  });
+});
+
+describe('CSV formula warning check (§7.4)', () => {
+  const makeRow = (overrides: Partial<ProcessedRow> = {}): ProcessedRow => ({
+    index: 0,
+    locator: 'OB1-A01',
+    product: 'PROD-1',
+    description: 'Safe description',
+    uom: 'Piece',
+    quantity: 5,
+    batchNumber: 'B-001',
+    isGenerated: false,
+    samoohaBatch: 'B-001',
+    mfgDate: '2025-12-01',
+    expiryDate: '2026-12-01',
+    remarks: null,
+    flags: ['found'],
+    ...overrides,
+  });
+
+  it('finds values starting with =, +, -, @, tab, and carriage return', () => {
+    const prefixes = ['=1+1', '+1', '-1', '@SUM(A1)', '\t1', '\r1'];
+    const rows = prefixes.map((remarks, index) => makeRow({ index, locator: `LOC-${index}`, remarks }));
+    const found = findCsvFormulaRows(rows);
+    expect(found).toHaveLength(6);
+    expect(found.map((r) => r.index)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(found.every((r) => r.columns.length === 1 && r.columns[0] === 'Remarks')).toBe(true);
+  });
+
+  it('ignores lone "-", empty/null values, "A-1", negative Quantity, and valid dates', () => {
+    const rows: ProcessedRow[] = [
+      makeRow({ index: 0, remarks: '-', uom: '', description: 'A-1', quantity: -5 }),
+      makeRow({ index: 1, remarks: null, mfgDate: '2025-12-01', expiryDate: '2026-01-15' }),
+    ];
+    expect(findCsvFormulaRows(rows)).toEqual([]);
+  });
+
+  it('returns one entry with both columns in output order when Description and Remarks are risky', () => {
+    const rows = [makeRow({ index: 3, description: '=CMD()', remarks: '+1+1' })];
+    expect(findCsvFormulaRows(rows)).toEqual([
+      {
+        index: 3,
+        locator: 'OB1-A01',
+        product: 'PROD-1',
+        columns: ['Description', 'Remarks'],
+      },
+    ]);
+  });
+
+  it('finds risky Batch Number and text-written dates', () => {
+    const rows = [
+      makeRow({ index: 0, batchNumber: '@BATCH', mfgDate: '=NOTADATE', expiryDate: '+BAD' }),
+    ];
+    expect(findCsvFormulaRows(rows)).toEqual([
+      {
+        index: 0,
+        locator: 'OB1-A01',
+        product: 'PROD-1',
+        columns: ['Batch Number', 'Mfg Date', 'Expiry Date'],
+      },
+    ]);
+  });
+
+  it('skips zero-quantity rows with risky text', () => {
+    const rows = [
+      makeRow({ index: 0, quantity: 0, remarks: '=1+1', flags: ['na', 'zeroQty'] }),
+      makeRow({ index: 1, quantity: 3, remarks: 'Safe' }),
+    ];
+    expect(findCsvFormulaRows(rows)).toEqual([]);
+  });
+
+  it('returns an empty list for the 2025 fixture pair', () => {
+    const samooha = parseSamooha(readFixtureBuffer('samooha-STK-25120001.xlsx'));
+    const pack = parsePack(readFixtureBuffer('pack-STK-25120001.xlsx'));
+    const result = processCount(samooha.rows, pack.rows, {
+      stockTakeName: 'STK-25120001',
+      startNumber: 0,
+      padding: 0,
+      uom: 'blank',
+    });
+    expect(findCsvFormulaRows(result.rows)).toEqual([]);
+  });
+
+  it('writeOutputCsv still writes =1+1 unchanged with no added quote', () => {
+    const csvBytes = writeOutputCsv([makeRow({ remarks: '=1+1' })]);
+    const csvText = new TextDecoder('utf-8').decode(csvBytes);
+    const dataLine = csvText.trim().split('\n')[1]!;
+    expect(dataLine.endsWith(',=1+1')).toBe(true);
+    expect(dataLine).not.toContain("'=1+1");
   });
 });
 

@@ -26,7 +26,7 @@ import type {
   ProcessSettings,
   RowFlag,
 } from '../core/types';
-import { sanitizeFileName } from '../core/writeOutput';
+import { findCsvFormulaRows, sanitizeFileName, type CsvFormulaRow } from '../core/writeOutput';
 
 interface ReviewStepProps {
   settings: ProcessSettings;
@@ -53,6 +53,16 @@ function formatDuplicateBatchList(batches: string[]): string {
   return remaining > 0
     ? `${firstThree.join(', ')}, + ${remaining} more`
     : firstThree.join(', ');
+}
+
+function formatCsvFormulaList(rows: CsvFormulaRow[]): string {
+  const firstThree = rows
+    .slice(0, 3)
+    .map((r) => `${r.locator} / ${r.product}: ${r.columns.join(', ')}`);
+  const remaining = rows.length - firstThree.length;
+  return remaining > 0
+    ? `${firstThree.join('; ')}; + ${remaining} more`
+    : firstThree.join('; ');
 }
 
 const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn' | 'err' }> = {
@@ -369,6 +379,15 @@ export function ReviewStep({
       ).length,
     [result.rows],
   );
+
+  const csvFormulaRows = useMemo(() => findCsvFormulaRows(result.rows), [result.rows]);
+
+  const csvFormulaWarningText = useMemo(() => {
+    if (outputFormat !== 'csv' || csvFormulaRows.length === 0) return '';
+    const count = csvFormulaRows.length;
+    const noun = count === 1 ? 'row has' : 'rows have';
+    return `${count} ${noun} text that Excel could run as a formula (${formatCsvFormulaList(csvFormulaRows)}). Import this CSV straight into Samooha. To view it in Excel, download the .xlsx.`;
+  }, [outputFormat, csvFormulaRows]);
 
   const downloadFileName = `${sanitizeFileName(settings.stockTakeName.toUpperCase())}.${outputFormat}`;
 
@@ -886,32 +905,48 @@ export function ReviewStep({
 
       {/* Bottom Action Bar */}
       <footer
-        className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-6 py-3.5"
+        className="flex shrink-0 flex-col border-t px-6 py-3.5"
         style={{
           backgroundColor: 'var(--surface-panel)',
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <div className="flex items-center gap-2 text-xs font-medium" role="status" aria-live="polite">
-          {statusTone === 'ok' ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--ok-text)' }} aria-hidden="true" />
-          ) : (
-            <AlertTriangle
-              className="h-4 w-4 shrink-0"
-              style={{ color: 'var(--warn-text)' }}
-              aria-hidden="true"
-            />
+        <div role="status" aria-live="polite" className={csvFormulaWarningText ? 'mb-3' : ''}>
+          {csvFormulaWarningText && (
+            <div
+              className="flex items-start gap-2 rounded-lg px-3 py-2 text-xs leading-relaxed font-medium break-words"
+              style={{
+                backgroundColor: 'var(--warn-bg)',
+                color: 'var(--warn-text)',
+              }}
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">{csvFormulaWarningText}</span>
+            </div>
           )}
-          <span
-            style={{
-              color: statusTone === 'warn' ? 'var(--warn-text)' : 'var(--text-primary)',
-            }}
-          >
-            {statusText}
-          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-medium" role="status" aria-live="polite">
+            {statusTone === 'ok' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--ok-text)' }} aria-hidden="true" />
+            ) : (
+              <AlertTriangle
+                className="h-4 w-4 shrink-0"
+                style={{ color: 'var(--warn-text)' }}
+                aria-hidden="true"
+              />
+            )}
+            <span
+              style={{
+                color: statusTone === 'warn' ? 'var(--warn-text)' : 'var(--text-primary)',
+              }}
+            >
+              {statusText}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
             onClick={onRequestStartOver}
@@ -1002,6 +1037,7 @@ export function ReviewStep({
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             {exporting === 'main' ? 'Preparing…' : `Download ${downloadFileName}`}
           </button>
+          </div>
         </div>
       </footer>
     </div>

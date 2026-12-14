@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.5 · 2026-12-14 (download as Excel or CSV, see §13) · Owner: Carls Dale Escalo (IT)
+Version 1.6 · 2026-12-14 (CSV formula warning, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -184,6 +184,10 @@ There are three steps in a left rail. A step can be revisited at any time, and t
   - The selected option uses neutral colours, not the orange accent (the accent is reserved, see below).
   - The choice is kept while the tab is open, including when the user goes back to another step. Start over resets it to Excel. It is not saved anywhere.
 - **Download button**: `Download {name}.xlsx` or `Download {name}.csv`, following the selected format. One click downloads one file.
+- **CSV formula warning**: shown directly above the footer buttons when CSV is selected and the download has at least one risky cell (§7.4). It is separate from the status line and does not replace it.
+  - Text: `⚠ {n} rows have text that Excel could run as a formula ({first 3 rows as "Locator / Product: Column, Column"}, then "+ k more"). Import this CSV straight into Samooha. To view it in Excel, download the .xlsx.` With one row: `1 row has text…`.
+  - Warning tone, announced politely to assistive tech. It has no buttons and can't be dismissed. It disappears when Excel is selected or no risky cells remain.
+  - It never disables or delays the Download button (§5.9).
 - **Export exceptions button**: always a separate .xlsx, whatever format is selected, with only flagged rows plus a `Flags` column. It is never added to the main output.
 - **Start over button**: clears all state after a confirm dialog built into the page (no `window.confirm`).
 
@@ -213,6 +217,14 @@ The format follows the team's existing CSV count file (`fixtures/pack-STK-261200
 - A value containing a comma, double quote or line break is wrapped in double quotes, and inner quotes are doubled.
 - Values are written exactly as they are. Nothing is prefixed or escaped for Excel, because that would change what Samooha imports.
 - Opening the CSV in Excel and saving it again can change values (e.g. drop leading zeros). Users who want to look at or edit the file in Excel should download the .xlsx.
+
+### 7.4 Formula check (CSV only)
+When Excel opens a CSV, it can run a cell that starts with certain characters as a formula (CSV injection, CWE-1236). The .xlsx is not affected, because its cells are stored as text.
+- **Risky cell:** a text value of 2 or more characters whose first character is `=`, `+`, `-`, `@`, a tab or a carriage return. A single character on its own, such as a `-` placeholder, is not risky.
+- **Checked:** Locator, Product, Description, UOM, Batch Number (Samooha or generated) and Remarks, plus Mfg Date and Expiry Date when they are written as text because they aren't valid dates. Quantity is a number and is not checked.
+- Only rows in the download count, so zero-quantity rows are skipped. The result follows the current batches, so it updates when a batch is replaced.
+- The app only warns (§6). The CSV values stay exactly as they are (§7.3).
+- **Accepted risk:** the warning can't stop someone from opening the CSV in Excel. Changing the values (e.g. adding a leading `'`) was rejected, because Samooha could import the changed text.
 
 ## 8. Test fixtures (in `/fixtures`)
 
@@ -261,7 +273,8 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, which als
 7. Every error case in §6 shows its message instead of a blank or crashed screen.
 8. The UI works with keyboard only, and every control has a visible focus state.
 9. With CSV selected, the 2025 pair downloads `STK-25120001.csv` with 74 lines (header + 73 rows). It has no BOM, its first line is the 9 exact headers joined by commas, and its dates read like `01-Dec-2025`. Its values match the .xlsx from the same run, cell by cell.
-10. Switching the format changes the Download button's file name and nothing else: batches, flags and filters stay the same. The choice survives going to Settings and back, and Start over resets it to Excel.
+10. Switching the format changes only the Download button's file name and whether the CSV formula warning (item 11) can show: batches, flags and filters stay the same. The choice survives going to Settings and back, and Start over resets it to Excel.
+11. With CSV selected, a downloaded row with `=1+1` in Remarks shows the formula warning naming that row and column. Download still works, and the CSV contains `=1+1` unchanged. Selecting Excel hides the warning. The 2025 pair shows no warning.
 
 ## 11. Open items (defaults apply until decided)
 
@@ -273,6 +286,9 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, which als
 User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout.
 
 ## 13. Changelog
+
+**v1.6 (2026-12-14): CSV formula warning**
+- With CSV selected, the review screen warns when downloaded rows have text that Excel could run as a formula (§6, §7.4). Nothing is blocked, and both output files are unchanged.
 
 **v1.5 (2026-12-14): download as Excel or CSV**
 - New "File format" choice beside the Download button: Excel (.xlsx, default) or CSV (.csv) (§6).
