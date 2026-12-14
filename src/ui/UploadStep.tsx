@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react';
+import { formatDateOrderChecklist } from '../core/dates';
 import type { PackFileSummary, SamoohaFileSummary } from '../worker/protocol';
 import { DropCard } from './DropCard';
 import { validateFile, type FileSlotState } from './validateFile';
@@ -34,10 +35,13 @@ export function UploadStep({
       ]
     : [];
 
+  const packDateOrderNote = pack.summary ? formatDateOrderChecklist(pack.summary.dateInfo) : null;
+
   const packChecklist = pack.summary
     ? [
         `${pack.summary.locatorCount.toLocaleString()} locators`,
         `${pack.summary.rowCount.toLocaleString()} count rows`,
+        ...(packDateOrderNote ? [packDateOrderNote] : []),
         'Order preserved from file',
       ]
     : [];

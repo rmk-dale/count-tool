@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { parseIsoYmd } from './dates';
 import type { ProcessedRow } from './types';
 
 export const OUTPUT_HEADERS = [
@@ -35,12 +36,9 @@ export function sanitizeFileName(name: string): string {
  * so that dates are written cleanly with zero local-timezone drift.
  */
 function isoToExcelSerial(iso: string): number | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso.trim());
-  if (!match) return null;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  const utcMs = Date.UTC(year, month - 1, day);
+  const parsed = parseIsoYmd(iso);
+  if (!parsed) return null;
+  const utcMs = Date.UTC(parsed.year, parsed.month - 1, parsed.day);
   // Excel epoch: 1899-12-30 UTC (accounts for Excel's 1900 leap year bug)
   const excelEpochMs = Date.UTC(1899, 11, 30);
   return Math.round((utcMs - excelEpochMs) / 86400000);
@@ -192,6 +190,7 @@ export function writeExceptionsWorkbook(rows: ProcessedRow[], stockTakeName: str
       r.flags.includes('duplicateBatch') ||
       r.flags.includes('zeroQty') ||
       r.flags.includes('noDescription') ||
+      r.flags.includes('dateCheck') ||
       r.flags.includes('duplicateRow') ||
       r.flags.includes('clash'),
   );

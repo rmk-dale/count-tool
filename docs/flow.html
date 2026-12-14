@@ -184,11 +184,11 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
 <div class="stages">
 <div class="panel stage">
 <h3>1. Upload and parse</h3>
-<div class="src mono">ui/UploadStep.tsx → parseSamooha.ts, parsePack.ts</div>
+<div class="src mono">ui/UploadStep.tsx → readWorkbook.ts, dates.ts, parseSamooha.ts, parsePack.ts</div>
 <ul>
-<li>Each file is read to an <code>ArrayBuffer</code> and posted to the worker (.xlsx, .xls, .csv, up to 20 MB).</li>
+<li>Each file is read to an <code>ArrayBuffer</code> and posted to the worker (.xlsx, .xls, .csv, up to 20 MB). <code>readWorkbook.ts</code> detects Excel files by signature, decodes CSVs as plain text (UTF-8 or Windows-1252), and unwraps Excel text cells (<code>="…"</code>) so leading zeros and accents stay intact.</li>
 <li>Samooha: finds the <code>Part Number</code> header, picks up <code>Document #</code> above it, and tracks the current locator: a row with only column A filled starts a new locator.</li>
-<li>Pack: header is the first row with both <code>Locator</code> and <code>Product</code>; every row with both filled is kept, in order.</li>
+<li>Pack: header is the first row with both <code>Locator</code> and <code>Product</code>; every row with both filled is kept, in order. <code>dates.ts</code> works out day-first or month-first order per file without guessing, and asks the user only when unclear.</li>
 </ul>
 </div>
 <div class="panel stage">

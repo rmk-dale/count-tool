@@ -13,12 +13,15 @@ import {
   CheckCircle2,
   Search,
 } from 'lucide-react';
+import { formatDateOrderChecklist, formatIsoDisplayDate } from '../core/dates';
 import type {
   CompareResult,
   CompareResultKind,
   CompareRow,
+  DateOrder,
 } from '../core/types';
 import type { ManualFileSummary } from '../worker/protocol';
+import { DateOrderQuestion } from './DateOrderQuestion';
 import { DropCard } from './DropCard';
 import { validateFile, type FileSlotState } from './validateFile';
 
@@ -36,8 +39,10 @@ export type CompareFilterId =
 
 interface CompareStepProps {
   manual: FileSlotState<ManualFileSummary>;
+  manualDateOrder: DateOrder | null;
   compareResult: CompareResult | null;
   activeFilter: CompareFilterId;
+  onChangeManualDateOrder: (order: DateOrder) => void;
   onChangeFilter: (filter: CompareFilterId) => void;
   onUploadManual: (file: File) => void;
   onRejectManual: (fileName: string, message: string) => void;
@@ -46,29 +51,9 @@ interface CompareStepProps {
   onContinueToReview: () => void;
 }
 
-const MONTH_NAMES = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
 function formatDisplayDate(value: string | null): string {
   if (!value) return '(blank)';
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-  if (!m) return value;
-  const monthIdx = Number(m[2]) - 1;
-  const mon = MONTH_NAMES[monthIdx];
-  if (!mon) return value;
-  return `${m[3]}-${mon}-${m[1]}`;
+  return formatIsoDisplayDate(value);
 }
 
 function formatDiffValue(column: string, value: string | null): string {
@@ -129,8 +114,10 @@ const columnHelper = createColumnHelper<CompareRow>();
 
 export function CompareStep({
   manual,
+  manualDateOrder,
   compareResult,
   activeFilter,
+  onChangeManualDateOrder,
   onChangeFilter,
   onUploadManual,
   onRejectManual,
@@ -141,10 +128,15 @@ export function CompareStep({
   const [searchQuery, setSearchQuery] = useState('');
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
+  const manualDateOrderNote = manual.summary
+    ? formatDateOrderChecklist(manual.summary.dateInfo)
+    : null;
+
   const manualChecklist = manual.summary
     ? [
         `Sheet: ${manual.summary.sheetName}`,
         `${manual.summary.rowCount.toLocaleString()} count rows`,
+        ...(manualDateOrderNote ? [manualDateOrderNote] : []),
       ]
     : [];
 
@@ -449,6 +441,16 @@ export function CompareStep({
           }}
           onRemoveFile={manual.status === 'ready' ? onRemoveManual : undefined}
         />
+
+        {manual.status === 'ready' && manual.summary?.dateInfo.needsChoice && (
+          <DateOrderQuestion
+            title="How are dates written in the manual file?"
+            dateInfo={manual.summary.dateInfo}
+            value={manualDateOrder}
+            onChange={onChangeManualDateOrder}
+            showMissingHint
+          />
+        )}
 
         {totals && (
           <>

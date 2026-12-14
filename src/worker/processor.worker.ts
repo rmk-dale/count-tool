@@ -5,6 +5,7 @@ import { parsePack } from '../core/parsePack';
 import { parseSamooha } from '../core/parseSamooha';
 import { processCount } from '../core/process';
 import type {
+  DateInfo,
   ManualParseResult,
   PackRow,
   ProcessedRow,
@@ -20,6 +21,7 @@ import type { WorkerRequest, WorkerResponse } from './protocol';
 
 let cachedSamoohaRows: SamoohaRow[] = [];
 let cachedPackRows: PackRow[] = [];
+let cachedPackDateInfo: DateInfo | undefined;
 let cachedProcessedRows: ProcessedRow[] = [];
 let cachedLastSettings: ProcessSettings | null = null;
 let cachedManualResult: ManualParseResult | null = null;
@@ -50,6 +52,7 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
       case 'parsePack': {
         const result = parsePack(req.buffer);
         cachedPackRows = result.rows;
+        cachedPackDateInfo = result.dateInfo;
         const response: WorkerResponse = {
           id: req.id,
           ok: true,
@@ -57,6 +60,7 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
           data: {
             locatorCount: result.locatorCount,
             rowCount: result.rowCount,
+            dateInfo: result.dateInfo,
           },
         };
         ctx.postMessage(response);
@@ -76,6 +80,7 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
             rowCount: result.rowCount,
             missingColumns: result.missingColumns,
             allBatchesEmpty: result.allBatchesEmpty,
+            dateInfo: result.dateInfo,
           },
         };
         ctx.postMessage(response);
@@ -88,6 +93,7 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
           cachedPackRows,
           req.settings,
           req.overrides,
+          cachedPackDateInfo,
         );
         cachedProcessedRows = result.rows;
         cachedLastSettings = req.settings;
@@ -109,6 +115,7 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
           cachedProcessedRows,
           cachedManualResult,
           cachedLastSettings,
+          req.dateOrder,
         );
         const response: WorkerResponse = {
           id: req.id,
@@ -150,6 +157,7 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
       case 'reset': {
         cachedSamoohaRows = [];
         cachedPackRows = [];
+        cachedPackDateInfo = undefined;
         cachedProcessedRows = [];
         cachedLastSettings = null;
         cachedManualResult = null;

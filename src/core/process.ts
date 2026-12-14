@@ -1,4 +1,8 @@
+import { classifyTextDate, isValidIsoDate, resolveUnclearDate } from './dates';
 import type {
+  DateInfo,
+  DateIssue,
+  DateOrder,
   PackRow,
   PaddingOption,
   ProcessedRow,
@@ -86,11 +90,48 @@ export const EMPTY_OVERRIDES: ProcessOverrides = {
   bulkReplaced: [],
 };
 
+function resolveRowDate(
+  raw: string | null,
+  column: 'Mfg Date' | 'Expiry Date',
+  effectiveOrder: DateOrder | null,
+  isMixed: boolean,
+  isZeroQty: boolean,
+  issues: DateIssue[],
+): string | null {
+  if (!raw) return null;
+  if (isValidIsoDate(raw)) return raw;
+
+  const c = classifyTextDate(raw);
+  if (c.kind === 'clear') {
+    return c.iso;
+  }
+  if (c.kind === 'unclear') {
+    if (effectiveOrder !== null) {
+      const resolved = resolveUnclearDate(raw, effectiveOrder);
+      if (!isZeroQty && isMixed) {
+        issues.push({ column, originalText: raw, resolvedDate: resolved });
+      }
+      return resolved ?? raw;
+    }
+    if (!isZeroQty) {
+      issues.push({ column, originalText: raw, resolvedDate: null });
+    }
+    return raw;
+  }
+
+  // Invalid date text
+  if (!isZeroQty) {
+    issues.push({ column, originalText: raw, resolvedDate: null });
+  }
+  return raw;
+}
+
 export function processCount(
   samoohaRows: SamoohaRow[],
   packRows: PackRow[],
   settings: ProcessSettings,
   overrides: Partial<ProcessOverrides> = EMPTY_OVERRIDES,
+  dateInfo?: DateInfo,
 ): ProcessResult {
   const fixDuplicates = overrides.fixDuplicates ?? false;
   const replaceAll = overrides.replaceAll ?? false;
@@ -184,9 +225,13 @@ export function processCount(
     duplicateBatch: 0,
     zeroQty: 0,
     noDescription: 0,
+    dateCheck: 0,
     duplicateRow: 0,
     clash: 0,
   };
+
+  const effectiveDateOrder: DateOrder | null = dateInfo?.order ?? settings.dateOrder ?? null;
+  const isMixedDates = dateInfo?.mixed ?? false;
 
   const rows: ProcessedRow[] = intermediate.map((item) => {
     const { packRow, key, baseFlag, resolvedBatch } = item;
@@ -234,11 +279,30 @@ export function processCount(
         null;
     }
 
+    const dateIssues: DateIssue[] = [];
+    const mfgDate = resolveRowDate(
+      packRow.mfgDate,
+      'Mfg Date',
+      effectiveDateOrder,
+      isMixedDates,
+      item.isZeroQty,
+      dateIssues,
+    );
+    const expiryDate = resolveRowDate(
+      packRow.expiryDate,
+      'Expiry Date',
+      effectiveDateOrder,
+      isMixedDates,
+      item.isZeroQty,
+      dateIssues,
+    );
+
     const flags: RowFlag[] = [baseFlag];
     if (item.hasMultipleBatches) flags.push('multiBatch');
     if (isDuplicateBatch) flags.push('duplicateBatch');
     if (item.isZeroQty) flags.push('zeroQty');
     if (!item.isZeroQty && !packRow.description.trim()) flags.push('noDescription');
+    if (dateIssues.length > 0) flags.push('dateCheck');
     if (item.isDuplicateRow) flags.push('duplicateRow');
     if (isClash) flags.push('clash');
 
@@ -256,10 +320,11 @@ export function processCount(
       batchNumber,
       isGenerated,
       samoohaBatch: resolvedBatch,
-      mfgDate: packRow.mfgDate,
-      expiryDate: packRow.expiryDate,
+      mfgDate,
+      expiryDate,
       remarks: packRow.remarks,
       flags,
+      dateIssues,
     };
   });
 

@@ -1,5 +1,6 @@
 import type {
   CompareResult,
+  DateOrder,
   OutputFormat,
   ProcessOverrides,
   ProcessResult,
@@ -82,9 +83,9 @@ export class ProcessorClient {
     throw new Error('Unexpected worker response for process.');
   }
 
-  async compare(): Promise<CompareResult> {
+  async compare(dateOrder?: DateOrder | null): Promise<CompareResult> {
     const id = this.nextId++;
-    const res = await this.send({ id, type: 'compare' });
+    const res = await this.send({ id, type: 'compare', dateOrder });
     if (res.ok && res.type === 'compare') return res.data;
     throw new Error('Unexpected worker response for compare.');
   }

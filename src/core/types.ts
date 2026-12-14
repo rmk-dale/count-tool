@@ -29,10 +29,28 @@ export interface PackRow {
   remarks: string | null;
 }
 
+export type DateOrder = 'dmy' | 'mdy';
+
+export interface DateInfo {
+  order: DateOrder | null;
+  mixed: boolean;
+  needsChoice: boolean;
+  unclearCount: number;
+  example: string | null;
+  evidence: string | null;
+}
+
+export interface DateIssue {
+  column: 'Mfg Date' | 'Expiry Date';
+  originalText: string;
+  resolvedDate: string | null;
+}
+
 export interface PackParseResult {
   locatorCount: number;
   rowCount: number;
   rows: PackRow[];
+  dateInfo: DateInfo;
 }
 
 export type UomMode = 'blank' | 'fill';
@@ -46,6 +64,7 @@ export type RowFlag =
   | 'duplicateBatch'
   | 'zeroQty'
   | 'noDescription'
+  | 'dateCheck'
   | 'duplicateRow'
   | 'clash';
 
@@ -54,6 +73,7 @@ export interface ProcessSettings {
   startNumber: number;
   padding: PaddingOption;
   uom: UomMode;
+  dateOrder?: DateOrder | null;
 }
 
 export interface ProcessOverrides {
@@ -76,6 +96,7 @@ export interface ProcessedRow {
   expiryDate: string | null;
   remarks: string | null;
   flags: RowFlag[];
+  dateIssues?: DateIssue[];
 }
 
 export interface ProcessSummary {
@@ -127,6 +148,7 @@ export interface ManualParseResult {
   rows: ManualRow[];
   missingColumns: ManualOptionalColumn[];
   allBatchesEmpty: boolean;
+  dateInfo?: DateInfo;
 }
 
 export type CompareResultKind =

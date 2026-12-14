@@ -1,5 +1,7 @@
 import * as XLSX from 'xlsx';
-import { getCellObj, normalizeHeader, parseExcelDateToIso } from './parsePack';
+import { DateInfoCollector, parseCellDate, resolveUnclearDate } from './dates';
+import { getCellObj, normalizeHeader } from './parsePack';
+import { readWorkbook } from './readWorkbook';
 import {
   ParseError,
   type ManualOptionalColumn,
@@ -15,25 +17,6 @@ const OPTIONAL_COLUMNS: Array<{ label: ManualOptionalColumn; key: string }> = [
   { label: 'Expiry Date', key: 'expiry date' },
   { label: 'Remarks', key: 'remarks' },
 ];
-
-function isXlsxOrXlsSignature(bytes: Uint8Array): boolean {
-  const isXlsx = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
-  const isXls =
-    bytes.length >= 4 &&
-    bytes[0] === 0xd0 &&
-    bytes[1] === 0xcf &&
-    bytes[2] === 0x11 &&
-    bytes[3] === 0xe0;
-  return isXlsx || isXls;
-}
-
-function decodeCsvText(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes);
-  }
-}
 
 function getManualCellText(sheet: XLSX.WorkSheet, r: number, c: number | undefined): string {
   const cell = getCellObj(sheet, r, c);
@@ -72,17 +55,11 @@ function parseManualQuantity(
   return { quantity: null, quantityText: raw };
 }
 
-export function parseManual(data: ArrayBuffer | Uint8Array): ManualParseResult {
-  const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+export function parseManual(data: ArrayBuffer | Uint8Array): ManualParseResult & { dateInfo: NonNullable<ManualParseResult['dateInfo']> } {
   let workbook: XLSX.WorkBook;
 
   try {
-    if (!isXlsxOrXlsSignature(bytes) && !bytes.includes(0)) {
-      const text = decodeCsvText(bytes);
-      workbook = XLSX.read(text, { type: 'string', raw: true });
-    } else {
-      workbook = XLSX.read(bytes, { type: 'array', cellDates: false });
-    }
+    workbook = readWorkbook(data, { cellDates: false });
   } catch {
     throw new ParseError(
       'Could not read the manual file. Please upload a valid .xlsx, .xls, or .csv file.',
@@ -158,6 +135,7 @@ export function parseManual(data: ArrayBuffer | Uint8Array): ManualParseResult {
 
   const rows: ManualRow[] = [];
   let hasAnyBatch = false;
+  const dateCollector = new DateInfoCollector();
 
   for (let r = headerRowIdx + 1; r <= matchedRange.e.r; r++) {
     const locator = getManualCellText(matchedSheet, r, locatorCol);
@@ -170,9 +148,16 @@ export function parseManual(data: ArrayBuffer | Uint8Array): ManualParseResult {
     const remarksRaw = getManualCellText(matchedSheet, r, remarksCol);
 
     const { quantity, quantityText } = parseManualQuantity(getCellObj(matchedSheet, r, qtyCol));
-    const mfgDate = mfgCol !== undefined ? parseExcelDateToIso(getCellObj(matchedSheet, r, mfgCol)) : null;
-    const expiryDate =
-      expiryCol !== undefined ? parseExcelDateToIso(getCellObj(matchedSheet, r, expiryCol)) : null;
+    const mfg =
+      mfgCol !== undefined
+        ? parseCellDate(getCellObj(matchedSheet, r, mfgCol))
+        : { value: null, textClassification: null };
+    const expiry =
+      expiryCol !== undefined
+        ? parseCellDate(getCellObj(matchedSheet, r, expiryCol))
+        : { value: null, textClassification: null };
+    if (mfg.textClassification) dateCollector.add(mfg.textClassification);
+    if (expiry.textClassification) dateCollector.add(expiry.textClassification);
 
     const batchNumber = batchRaw || null;
     if (batchNumber) hasAnyBatch = true;
@@ -187,8 +172,8 @@ export function parseManual(data: ArrayBuffer | Uint8Array): ManualParseResult {
       quantity,
       quantityText,
       batchNumber,
-      mfgDate,
-      expiryDate,
+      mfgDate: mfg.value,
+      expiryDate: expiry.value,
       remarks: remarksRaw || null,
     });
   }
@@ -197,11 +182,26 @@ export function parseManual(data: ArrayBuffer | Uint8Array): ManualParseResult {
     throw new ParseError('The manual file has a header but no count rows.');
   }
 
+  const dateInfo = dateCollector.build();
+  if (dateInfo.order !== null && dateInfo.unclearCount > 0) {
+    for (const row of rows) {
+      if (row.mfgDate) {
+        const resolved = resolveUnclearDate(row.mfgDate, dateInfo.order);
+        if (resolved !== null) row.mfgDate = resolved;
+      }
+      if (row.expiryDate) {
+        const resolved = resolveUnclearDate(row.expiryDate, dateInfo.order);
+        if (resolved !== null) row.expiryDate = resolved;
+      }
+    }
+  }
+
   return {
     sheetName: matchedSheetName,
     rowCount: rows.length,
     rows,
     missingColumns,
     allBatchesEmpty: !hasAnyBatch,
+    dateInfo,
   };
 }

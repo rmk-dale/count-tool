@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_OVERRIDES } from './core/process';
 import type {
   CompareResult,
+  DateOrder,
   OutputFormat,
   ProcessOverrides,
   ProcessResult,
@@ -23,6 +24,7 @@ const DEFAULT_SETTINGS: ProcessSettings = {
   startNumber: 0,
   padding: 0,
   uom: 'blank',
+  dateOrder: null,
 };
 
 function emptySlot<T>(): FileSlotState<T> {
@@ -66,6 +68,7 @@ export function App() {
   const [samooha, setSamooha] = useState<FileSlotState<SamoohaFileSummary>>(emptySlot);
   const [pack, setPack] = useState<FileSlotState<PackFileSummary>>(emptySlot);
   const [manual, setManual] = useState<FileSlotState<ManualFileSummary>>(emptySlot);
+  const [manualDateOrder, setManualDateOrder] = useState<DateOrder | null>(null);
   const [settings, setSettings] = useState<ProcessSettings>(DEFAULT_SETTINGS);
   const [overrides, setOverrides] = useState<ProcessOverrides>(EMPTY_OVERRIDES);
   const [result, setResult] = useState<ProcessResult | null>(null);
@@ -77,13 +80,15 @@ export function App() {
   const [confirmStartOverOpen, setConfirmStartOverOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
+  const processSeqRef = useRef(0);
   const compareSeqRef = useRef(0);
   const manualUploadSeqRef = useRef(0);
   const resetFilterNextCompareRef = useRef(false);
 
   useEffect(() => {
     const seq = ++compareSeqRef.current;
-    if (result === null || manual.status !== 'ready') {
+    const needsManualChoice = manual.summary?.dateInfo.needsChoice ?? false;
+    if (result === null || manual.status !== 'ready' || (needsManualChoice && !manualDateOrder)) {
       setCompareResult(null);
       return;
     }
@@ -92,7 +97,7 @@ export function App() {
     resetFilterNextCompareRef.current = false;
 
     void getClient()
-      .compare()
+      .compare(manualDateOrder)
       .then((nextCompare) => {
         if (seq !== compareSeqRef.current) return;
         setCompareResult(nextCompare);
@@ -110,28 +115,39 @@ export function App() {
         if (seq !== compareSeqRef.current) return;
         setBannerError(err instanceof Error ? err.message : 'Failed to compare with manual file.');
       });
-  }, [result, manual.status, manual.summary]);
+  }, [result, manual.status, manual.summary, manualDateOrder]);
+
+  const cancelProcessRun = useCallback(() => {
+    processSeqRef.current += 1;
+    setProcessing(false);
+  }, []);
 
   const runProcess = useCallback(
     async (nextSettings: ProcessSettings, nextOverrides: ProcessOverrides, navigateToReview: boolean) => {
+      const seq = ++processSeqRef.current;
       setProcessing(true);
       setBannerError(null);
       try {
         const processed = await getClient().process(nextSettings, nextOverrides);
+        if (seq !== processSeqRef.current) return;
         setResult(processed);
         if (navigateToReview) {
           setStep('review');
         }
       } catch (err) {
+        if (seq !== processSeqRef.current) return;
         setBannerError(err instanceof Error ? err.message : 'Failed to process files.');
       } finally {
-        setProcessing(false);
+        if (seq === processSeqRef.current) {
+          setProcessing(false);
+        }
       }
     },
     [],
   );
 
   const handleUploadSamooha = useCallback(async (file: File) => {
+    cancelProcessRun();
     setBannerError(null);
     setSamooha({ status: 'parsing', fileName: file.name, summary: null, error: null });
     try {
@@ -154,10 +170,12 @@ export function App() {
         error: err instanceof Error ? err.message : 'Failed to parse Samooha file.',
       });
     }
-  }, []);
+  }, [cancelProcessRun]);
 
   const handleUploadPack = useCallback(async (file: File) => {
+    cancelProcessRun();
     setBannerError(null);
+    setSettings((prev) => ({ ...prev, dateOrder: null }));
     setPack({ status: 'parsing', fileName: file.name, summary: null, error: null });
     try {
       const buffer = await file.arrayBuffer();
@@ -173,10 +191,11 @@ export function App() {
         error: err instanceof Error ? err.message : 'Failed to parse The Pack file.',
       });
     }
-  }, []);
+  }, [cancelProcessRun]);
 
   const handleRejectFile = useCallback(
     (kind: 'samooha' | 'pack', fileName: string, message: string) => {
+      cancelProcessRun();
       const slot: FileSlotState<never> = {
         status: 'error',
         fileName,
@@ -186,13 +205,14 @@ export function App() {
       if (kind === 'samooha') setSamooha(slot);
       else setPack(slot);
     },
-    [],
+    [cancelProcessRun],
   );
 
   const handleUploadManual = useCallback(async (file: File) => {
     const seq = ++manualUploadSeqRef.current;
     compareSeqRef.current += 1;
     setBannerError(null);
+    setManualDateOrder(null);
     setCompareResult(null);
     setManual({ status: 'parsing', fileName: file.name, summary: null, error: null });
     try {
@@ -216,6 +236,7 @@ export function App() {
   const handleRejectManual = useCallback((fileName: string, message: string) => {
     manualUploadSeqRef.current += 1;
     compareSeqRef.current += 1;
+    setManualDateOrder(null);
     setCompareResult(null);
     setManual({
       status: 'error',
@@ -232,6 +253,7 @@ export function App() {
     manualUploadSeqRef.current += 1;
     compareSeqRef.current += 1;
     setManual(emptySlot());
+    setManualDateOrder(null);
     setCompareResult(null);
     setCompareFilter('toCheck');
     void getClient()
@@ -243,11 +265,12 @@ export function App() {
     (next: ProcessSettings) => {
       setSettings(next);
       // If we already have a processed result, keep it live-updated when settings change
-      if (result !== null && next.stockTakeName.trim()) {
+      const hasRequiredDateOrder = !pack.summary?.dateInfo.needsChoice || Boolean(next.dateOrder);
+      if (result !== null && next.stockTakeName.trim() && hasRequiredDateOrder) {
         void runProcess(next, overrides, false);
       }
     },
-    [result, overrides, runProcess],
+    [result, overrides, pack.summary, runProcess],
   );
 
   const handleSetFixDuplicates = useCallback(
@@ -318,6 +341,7 @@ export function App() {
   const handleConfirmStartOver = useCallback(async () => {
     setConfirmStartOverOpen(false);
     setBannerError(null);
+    cancelProcessRun();
     manualUploadSeqRef.current += 1;
     compareSeqRef.current += 1;
     try {
@@ -328,6 +352,7 @@ export function App() {
     setSamooha(emptySlot());
     setPack(emptySlot());
     setManual(emptySlot());
+    setManualDateOrder(null);
     setSettings(DEFAULT_SETTINGS);
     setOverrides(EMPTY_OVERRIDES);
     setResult(null);
@@ -335,7 +360,7 @@ export function App() {
     setCompareFilter('toCheck');
     setOutputFormat('xlsx');
     setStep('upload');
-  }, []);
+  }, [cancelProcessRun]);
 
   const canAccessSettings = samooha.status === 'ready' && pack.status === 'ready';
   const canAccessReview = canAccessSettings && result !== null;
@@ -400,6 +425,7 @@ export function App() {
             <SettingsStep
               settings={settings}
               suggestedDocNumber={samooha.summary?.documentNumber ?? null}
+              packDateInfo={pack.summary?.dateInfo ?? null}
               processing={processing}
               onChange={handleSettingsChange}
               onBack={() => setStep('upload')}
@@ -410,8 +436,10 @@ export function App() {
           {step === 'compare' && result && (
             <CompareStep
               manual={manual}
+              manualDateOrder={manualDateOrder}
               compareResult={compareResult}
               activeFilter={compareFilter}
+              onChangeManualDateOrder={setManualDateOrder}
               onChangeFilter={setCompareFilter}
               onUploadManual={(file) => void handleUploadManual(file)}
               onRejectManual={handleRejectManual}

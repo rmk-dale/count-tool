@@ -18,6 +18,7 @@ import {
   Search,
   X,
 } from 'lucide-react';
+import { formatIsoDisplayDate } from '../core/dates';
 import type {
   OutputFormat,
   ProcessedRow,
@@ -71,6 +72,7 @@ const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn
   duplicateBatch: { label: 'Duplicate batch', tone: 'warn' },
   zeroQty: { label: 'Zero qty · not exported', tone: 'warn' },
   noDescription: { label: 'No description', tone: 'warn' },
+  dateCheck: { label: 'Check date', tone: 'warn' },
   duplicateRow: { label: 'Duplicate row', tone: 'warn' },
   clash: { label: 'Name clash', tone: 'err' },
   multiBatch: { label: 'Multiple batches', tone: 'neutral' },
@@ -83,10 +85,39 @@ const FILTER_ORDER: Array<{ id: FilterId; label: string }> = [
   { id: 'duplicateBatch', label: 'Duplicate batch' },
   { id: 'zeroQty', label: 'Zero qty' },
   { id: 'noDescription', label: 'No description' },
+  { id: 'dateCheck', label: 'Check date' },
   { id: 'duplicateRow', label: 'Duplicate row' },
   { id: 'clash', label: 'Name clash' },
   { id: 'multiBatch', label: 'Multiple batches' },
 ];
+
+function formatDateWarningText(rows: ProcessedRow[]): string | null {
+  const dateCheckRows = rows.filter(
+    (r) => r.flags.includes('dateCheck') && (r.dateIssues?.length ?? 0) > 0,
+  );
+  if (dateCheckRows.length === 0) return null;
+
+  const formatEntry = (row: ProcessedRow): string => {
+    const parts = (row.dateIssues ?? []).map((issue) =>
+      issue.resolvedDate
+        ? `${issue.column} ${issue.originalText} read as ${formatIsoDisplayDate(issue.resolvedDate)}`
+        : `${issue.column} ${issue.originalText} is not a date`,
+    );
+    return `${row.locator} / ${row.product}: ${parts.join(', ')}`;
+  };
+
+  const firstThree = dateCheckRows.slice(0, 3).map(formatEntry);
+  const remaining = dateCheckRows.length - firstThree.length;
+  const listText =
+    remaining > 0 ? `${firstThree.join('; ')}, + ${remaining} more` : firstThree.join('; ');
+
+  const countText =
+    dateCheckRows.length === 1
+      ? '1 row has a date to check'
+      : `${dateCheckRows.length.toLocaleString()} rows have a date to check`;
+
+  return `${countText} (${listText}).`;
+}
 
 const columnHelper = createColumnHelper<ProcessedRow>();
 
@@ -203,6 +234,8 @@ export function ReviewStep({
       );
     });
   }, [result.rows, activeFilter, searchQuery]);
+
+  const dateWarningText = useMemo(() => formatDateWarningText(result.rows), [result.rows]);
 
   const totalQuantity = useMemo(() => sumQuantity(result.rows), [result.rows]);
   const shownQuantity = useMemo(() => sumQuantity(filteredRows), [filteredRows]);
@@ -649,6 +682,23 @@ export function ReviewStep({
             </div>
           </div>
         </div>
+
+        {/* Date warning (§6) */}
+        {dateWarningText && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="flex items-center gap-2 rounded-lg border px-4 py-3 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--warn-bg)',
+              borderColor: 'var(--warn-text)',
+              color: 'var(--warn-text)',
+            }}
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{dateWarningText}</span>
+          </div>
+        )}
 
         {/* Duplicate batch banner (§5.5) */}
         {showDuplicateBanner && (
