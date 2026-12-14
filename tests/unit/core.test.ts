@@ -10,6 +10,7 @@ import {
   OUTPUT_HEADERS,
   sanitizeSheetName,
   writeExceptionsWorkbook,
+  writeOutputCsv,
   writeOutputWorkbook,
 } from '../../src/core/writeOutput';
 
@@ -381,6 +382,113 @@ describe('Output workbook writer', () => {
     expect(excMatrix[0]).toEqual([...OUTPUT_HEADERS, 'Flags']);
     // 71 duplicateBatch + 1 zeroQty = 72 flagged rows (2 clean found rows excluded)
     expect(excMatrix.length).toBe(73);
+  });
+
+  it('writes valid CSV without BOM, matching .xlsx cells and formatting', () => {
+    const samooha = parseSamooha(readFixtureBuffer('samooha-STK-25120001.xlsx'));
+    const pack = parsePack(readFixtureBuffer('pack-STK-25120001.xlsx'));
+    const result = processCount(samooha.rows, pack.rows, {
+      stockTakeName: 'STK-25120001',
+      startNumber: 0,
+      padding: 0,
+      uom: 'blank',
+    });
+
+    const csvBytes = writeOutputCsv(result.rows);
+    // No UTF-8 BOM (EF BB BF)
+    expect(Array.from(csvBytes.slice(0, 3))).not.toEqual([0xef, 0xbb, 0xbf]);
+
+    const csvText = new TextDecoder('utf-8').decode(csvBytes);
+    const lines = csvText.replace(/\n$/, '').split('\n');
+    expect(lines[0]).toBe(
+      'Locator,Product,Description,UOM,Quantity,Batch Number,Mfg Date,Expiry Date,Remarks',
+    );
+    expect(lines.length).toBe(74); // header + 73 rows
+    expect(csvText).not.toContain('OB1-A03,HMR11066WHT0M'); // zero-qty row left out
+    expect(lines[1]).toContain('01-Dec-2025');
+
+    // Compare every cell in CSV against the formatted text of the same cell in .xlsx
+    const xlsxBytes = writeOutputWorkbook(result.rows, 'STK-25120001');
+    const wb = XLSX.read(xlsxBytes, { type: 'array', cellDates: false, cellNF: true });
+    const sheet = wb.Sheets['STK-25120001']!;
+    const range = XLSX.utils.decode_range(sheet['!ref']!);
+
+    const parseCsv = (text: string): string[][] => {
+      const rows: string[][] = [];
+      let row: string[] = [];
+      let cell = '';
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i]!;
+        if (inQuotes) {
+          if (ch === '"' && text[i + 1] === '"') {
+            cell += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            cell += ch;
+          }
+        } else if (ch === '"') {
+          inQuotes = true;
+        } else if (ch === ',') {
+          row.push(cell);
+          cell = '';
+        } else if (ch === '\n') {
+          row.push(cell);
+          rows.push(row);
+          row = [];
+          cell = '';
+        } else {
+          cell += ch;
+        }
+      }
+      if (cell.length > 0 || row.length > 0) {
+        row.push(cell);
+        rows.push(row);
+      }
+      return rows;
+    };
+
+    const csvRows = parseCsv(csvText);
+    expect(csvRows.length).toBe(range.e.r + 1);
+    for (let r = 0; r <= range.e.r; r++) {
+      for (let c = 0; c <= range.e.c; c++) {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        const xlsxFormatted = sheet[addr] ? XLSX.utils.format_cell(sheet[addr]) : '';
+        expect(csvRows[r]?.[c] ?? '').toBe(xlsxFormatted);
+      }
+    }
+  });
+
+  it('quotes commas, quotes, and newlines, preserves leading zeros, and encodes UTF-8 in CSV', () => {
+    const csvBytes = writeOutputCsv([
+      {
+        index: 0,
+        locator: 'OB1-A01',
+        product: '00123',
+        description: 'Widget, "Deluxe"\nPiñata',
+        uom: 'Piece',
+        quantity: 5,
+        batchNumber: 'B-001',
+        isGenerated: false,
+        samoohaBatch: 'B-001',
+        mfgDate: '2025-12-01',
+        expiryDate: '2026-12-01',
+        remarks: null,
+        flags: ['found'],
+      },
+    ]);
+
+    const csvText = new TextDecoder('utf-8').decode(csvBytes);
+    expect(csvText).toContain(',00123,');
+    expect(csvText).toContain('"Widget, ""Deluxe""\nPiñata"');
+    expect(csvText).toContain('01-Dec-2025');
+    // UTF-8 encoding of ñ is C3 B1
+    const idx = csvText.indexOf('ñ');
+    expect(idx).toBeGreaterThan(-1);
+    expect(csvBytes).toContain(0xc3);
+    expect(csvBytes).toContain(0xb1);
   });
 });
 

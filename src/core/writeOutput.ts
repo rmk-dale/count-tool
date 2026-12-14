@@ -106,17 +106,24 @@ function buildWorksheet(rows: ProcessedRow[], includeFlags: boolean): XLSX.WorkS
   return sheet;
 }
 
+function exportableRows(rows: ProcessedRow[]): ProcessedRow[] {
+  // Zero-quantity rows are flagged in the review but left out of the download (§5.6).
+  return rows.filter((r) => !r.flags.includes('zeroQty'));
+}
+
 export function writeOutputWorkbook(rows: ProcessedRow[], stockTakeName: string): Uint8Array {
   const wb = XLSX.utils.book_new();
   const sheetName = sanitizeSheetName(stockTakeName);
-  // Zero-quantity rows are flagged in the review but left out of the download (§5.6).
-  const ws = buildWorksheet(
-    rows.filter((r) => !r.flags.includes('zeroQty')),
-    false,
-  );
+  const ws = buildWorksheet(exportableRows(rows), false);
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
   const raw = XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer | Uint8Array;
   return raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+}
+
+export function writeOutputCsv(rows: ProcessedRow[]): Uint8Array {
+  const ws = buildWorksheet(exportableRows(rows), false);
+  const csv = XLSX.utils.sheet_to_csv(ws);
+  return new TextEncoder().encode(csv);
 }
 
 export function writeExceptionsWorkbook(rows: ProcessedRow[], stockTakeName: string): Uint8Array {

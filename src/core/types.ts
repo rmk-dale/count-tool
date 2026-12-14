@@ -37,6 +37,7 @@ export interface PackParseResult {
 
 export type UomMode = 'blank' | 'fill';
 export type PaddingOption = 0 | 2 | 3;
+export type OutputFormat = 'xlsx' | 'csv';
 
 export type RowFlag =
   | 'found'

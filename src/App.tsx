@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_OVERRIDES } from './core/process';
 import type {
+  OutputFormat,
   ProcessOverrides,
   ProcessResult,
   ProcessSettings,
@@ -25,10 +26,12 @@ function emptySlot<T>(): FileSlotState<T> {
   return { status: 'idle', fileName: null, summary: null, error: null };
 }
 
-function triggerBlobDownload(buffer: ArrayBuffer, fileName: string) {
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
+const XLSX_MIME_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const CSV_MIME_TYPE = 'text/csv;charset=utf-8';
+
+function triggerBlobDownload(buffer: ArrayBuffer, fileName: string, mimeType: string) {
+  const blob = new Blob([buffer], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -64,6 +67,7 @@ export function App() {
   const [result, setResult] = useState<ProcessResult | null>(null);
   const [processing, setProcessing] = useState(false);
   const [exporting, setExporting] = useState<'main' | 'exceptions' | null>(null);
+  const [outputFormat, setOutputFormat] = useState<OutputFormat>('xlsx');
   const [confirmStartOverOpen, setConfirmStartOverOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
@@ -205,17 +209,19 @@ export function App() {
       setBannerError(null);
       try {
         const cleanName = settings.stockTakeName.trim().toUpperCase();
-        const buffer = await getClient().exportWorkbook(cleanName, kind);
+        const format: OutputFormat = kind === 'main' ? outputFormat : 'xlsx';
+        const buffer = await getClient().exportWorkbook(cleanName, kind, format);
         const base = sanitizeFileName(cleanName);
-        const fileName = kind === 'main' ? `${base}.xlsx` : `${base}-exceptions.xlsx`;
-        triggerBlobDownload(buffer, fileName);
+        const fileName = kind === 'main' ? `${base}.${format}` : `${base}-exceptions.xlsx`;
+        const mimeType = format === 'csv' ? CSV_MIME_TYPE : XLSX_MIME_TYPE;
+        triggerBlobDownload(buffer, fileName, mimeType);
       } catch (err) {
-        setBannerError(err instanceof Error ? err.message : 'Failed to generate Excel file.');
+        setBannerError(err instanceof Error ? err.message : 'Failed to generate the file.');
       } finally {
         setExporting(null);
       }
     },
-    [settings.stockTakeName],
+    [settings.stockTakeName, outputFormat],
   );
 
   const handleConfirmStartOver = useCallback(async () => {
@@ -231,6 +237,7 @@ export function App() {
     setSettings(DEFAULT_SETTINGS);
     setOverrides(EMPTY_OVERRIDES);
     setResult(null);
+    setOutputFormat('xlsx');
     setStep('upload');
   }, []);
 
@@ -304,6 +311,8 @@ export function App() {
               overrides={overrides}
               result={result}
               exporting={exporting}
+              outputFormat={outputFormat}
+              onChangeOutputFormat={setOutputFormat}
               onSetFixDuplicates={handleSetFixDuplicates}
               onSetReplaceAll={handleSetReplaceAll}
               onBulkReplaceBatch={handleBulkReplaceBatch}

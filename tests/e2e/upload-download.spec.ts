@@ -76,6 +76,10 @@ test('full upload → settings → review → download flow with zero network re
   await page.getByRole('button', { name: 'Give them STK numbers' }).click();
   await expect(page.getByText('71 generated', { exact: true })).toBeVisible();
 
+  // Excel (.xlsx) is selected by default
+  const formatGroup = page.getByRole('group', { name: 'File format' });
+  await expect(formatGroup.getByRole('radio', { name: 'Excel (.xlsx)' })).toBeChecked();
+
   // Download main .xlsx and inspect it
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -103,6 +107,46 @@ test('full upload → settings → review → download flow with zero network re
   ]);
   expect(rows.length).toBe(74); // zero-qty row left out
   expect(sheet['F2']?.v).toBe('STK-25120001-0');
+
+  // Switch format to CSV (.csv) -> button label updates, download produces .csv with 74 lines
+  await formatGroup.getByText('CSV (.csv)').click();
+  await expect(formatGroup.getByRole('radio', { name: 'CSV (.csv)' })).toBeChecked();
+  await expect(page.getByRole('button', { name: /Download STK-25120001\.csv/i })).toBeVisible();
+
+  const [csvDownload] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /Download STK-25120001\.csv/i }).click(),
+  ]);
+  expect(csvDownload.suggestedFilename()).toBe('STK-25120001.csv');
+  const csvPath = await csvDownload.path();
+  expect(csvPath).toBeTruthy();
+  const csvText = readFileSync(csvPath!, 'utf-8');
+  const csvLines = csvText.replace(/\n$/, '').split('\n');
+  expect(csvLines[0]).toBe(
+    'Locator,Product,Description,UOM,Quantity,Batch Number,Mfg Date,Expiry Date,Remarks',
+  );
+  expect(csvLines.length).toBe(74);
+
+  // Format choice survives navigating to Settings and back
+  await page.getByRole('button', { name: /Settings/i }).click();
+  await expect(page.getByLabel('Stock take name')).toBeVisible();
+  await page.getByRole('button', { name: /Review & download/i }).click();
+  await expect(formatGroup.getByRole('radio', { name: 'CSV (.csv)' })).toBeChecked();
+  await expect(page.getByRole('button', { name: /Download STK-25120001\.csv/i })).toBeVisible();
+
+  // Start over resets format back to Excel (.xlsx)
+  await page.getByRole('button', { name: 'Start over' }).first().click();
+  await page.getByRole('button', { name: 'Clear & start over' }).click();
+  await page
+    .locator('#samooha-file-input')
+    .setInputFiles(resolve(FIXTURES_DIR, 'samooha-STK-25120001.xlsx'));
+  await page
+    .locator('#pack-file-input')
+    .setInputFiles(resolve(FIXTURES_DIR, 'pack-STK-25120001.xlsx'));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Process' }).click();
+  await expect(formatGroup.getByRole('radio', { name: 'Excel (.xlsx)' })).toBeChecked();
+  await expect(page.getByRole('button', { name: /Download STK-25120001\.xlsx/i })).toBeVisible();
 
   // Verify zero external network requests after initial load
   // (Only allow the initial local worker script bundle if loaded lazily on first upload)

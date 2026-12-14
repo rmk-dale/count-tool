@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  OutputFormat,
   ProcessedRow,
   ProcessOverrides,
   ProcessResult,
@@ -32,6 +33,8 @@ interface ReviewStepProps {
   overrides: ProcessOverrides;
   result: ProcessResult;
   exporting: 'main' | 'exceptions' | null;
+  outputFormat: OutputFormat;
+  onChangeOutputFormat: (format: OutputFormat) => void;
   onSetFixDuplicates: (fix: boolean) => void;
   onSetReplaceAll: (replaceAll: boolean) => void;
   onBulkReplaceBatch: (batch: string) => void;
@@ -103,6 +106,8 @@ export function ReviewStep({
   overrides,
   result,
   exporting,
+  outputFormat,
+  onChangeOutputFormat,
   onSetFixDuplicates,
   onSetReplaceAll,
   onBulkReplaceBatch,
@@ -254,10 +259,14 @@ export function ReviewStep({
                 style={{
                   color: row.isGenerated ? 'var(--accent)' : 'var(--text-primary)',
                 }}
-                title={row.batchNumber ?? undefined}
+                title={
+                  row.batchNumber ??
+                  (row.flags.includes('zeroQty')
+                    ? 'Zero quantity: no batch, not in the download'
+                    : undefined)
+                }
               >
-                {row.batchNumber ??
-                  (row.flags.includes('zeroQty') ? 'Not exported' : '—')}
+                {row.batchNumber ?? '—'}
               </span>
 
               {canBulkReplace && (
@@ -361,7 +370,7 @@ export function ReviewStep({
     [result.rows],
   );
 
-  const downloadFileName = `${sanitizeFileName(settings.stockTakeName.toUpperCase())}.xlsx`;
+  const downloadFileName = `${sanitizeFileName(settings.stockTakeName.toUpperCase())}.${outputFormat}`;
 
   // Status line (§6)
   let statusTone: 'warn' | 'ok' = 'ok';
@@ -931,6 +940,57 @@ export function ReviewStep({
             <FileWarning className="h-3.5 w-3.5" aria-hidden="true" />
             {exporting === 'exceptions' ? 'Exporting…' : 'Export exceptions'}
           </button>
+
+          <fieldset
+            disabled={downloadDisabled}
+            aria-label="File format"
+            className="inline-flex items-center rounded-lg border p-0.5 disabled:cursor-not-allowed disabled:opacity-40"
+            style={{
+              backgroundColor: 'var(--surface-subtle)',
+              borderColor: 'var(--border-strong)',
+            }}
+          >
+            {(
+              [
+                { value: 'xlsx', label: 'Excel (.xlsx)' },
+                { value: 'csv', label: 'CSV (.csv)' },
+              ] as const
+            ).map((opt) => {
+              const selected = outputFormat === opt.value;
+              return (
+                <label
+                  key={opt.value}
+                  className={downloadDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}
+                >
+                  <input
+                    type="radio"
+                    name="output-format"
+                    value={opt.value}
+                    checked={selected}
+                    onChange={() => onChangeOutputFormat(opt.value)}
+                    className="peer sr-only"
+                  />
+                  <span
+                    className="inline-flex items-center rounded-md px-2.5 py-1.5 text-xs leading-4 font-medium transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-[var(--accent)]"
+                    style={
+                      selected
+                        ? {
+                            backgroundColor: 'var(--surface-elevated)',
+                            color: 'var(--text-primary)',
+                            boxShadow: '0 1px 2px rgba(0, 0, 0, 0.08)',
+                          }
+                        : {
+                            backgroundColor: 'transparent',
+                            color: 'var(--text-secondary)',
+                          }
+                    }
+                  >
+                    {opt.label}
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
 
           <button
             type="button"
