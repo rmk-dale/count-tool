@@ -112,6 +112,7 @@ test('full upload → settings → review → download flow with zero network re
   await formatGroup.getByText('CSV (.csv)').click();
   await expect(formatGroup.getByRole('radio', { name: 'CSV (.csv)' })).toBeChecked();
   await expect(page.getByRole('button', { name: /Download STK-25120001\.csv/i })).toBeVisible();
+  await expect(page.getByText(/text that Excel could run as a formula/i)).toHaveCount(0);
 
   const [csvDownload] = await Promise.all([
     page.waitForEvent('download'),
@@ -154,4 +155,65 @@ test('full upload → settings → review → download flow with zero network re
     (url) => !url.startsWith('http://127.0.0.1:4173/assets/'),
   );
   expect(externalOrApiRequests).toEqual([]);
+});
+
+test('shows CSV formula warning for risky text and exports values unchanged', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+
+  await page
+    .locator('#samooha-file-input')
+    .setInputFiles(resolve(FIXTURES_DIR, 'samooha-STK-25120001.xlsx'));
+  await expect(page.getByText('Document # STK-25120001')).toBeVisible();
+
+  // Build a small Pack .xlsx in memory with =1+1 stored as a string cell in Remarks
+  const packWb = XLSX.utils.book_new();
+  const packWs = XLSX.utils.aoa_to_sheet([
+    ['Locator', 'Product', 'Description', 'UOM', 'Quantity', 'Mfg Date', 'Expiry Date', 'Remarks'],
+    ['OB1-A01', 'PROD-FORMULA', 'Test Item', 'Piece', 5, '', '', '=1+1'],
+  ]);
+  packWs['H2'] = { t: 's', v: '=1+1' };
+  XLSX.utils.book_append_sheet(packWb, packWs, 'Count');
+  const packBuffer = Buffer.from(
+    XLSX.write(packWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer,
+  );
+
+  await page.locator('#pack-file-input').setInputFiles({
+    name: 'pack-formula.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: packBuffer,
+  });
+  await expect(page.getByText('1 count rows')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Process' }).click();
+  await expect(page.getByRole('heading', { name: /Review & download/i })).toBeVisible();
+
+  const formatGroup = page.getByRole('group', { name: 'File format' });
+  await expect(formatGroup.getByRole('radio', { name: 'Excel (.xlsx)' })).toBeChecked();
+
+  // Excel selected: no formula warning
+  await expect(page.getByText(/text that Excel could run as a formula/i)).toHaveCount(0);
+
+  // Switch to CSV: warning appears naming Locator, Product and Remarks
+  await formatGroup.getByText('CSV (.csv)').click();
+  await expect(
+    page.getByText(
+      /1 row has text that Excel could run as a formula \(OB1-A01 \/ PROD-FORMULA: Remarks\)/,
+    ),
+  ).toBeVisible();
+
+  // Download button remains enabled and CSV contains =1+1 unchanged
+  const downloadBtn = page.getByRole('button', { name: /Download STK-25120001\.csv/i });
+  await expect(downloadBtn).toBeEnabled();
+  const [csvDownload] = await Promise.all([page.waitForEvent('download'), downloadBtn.click()]);
+  const csvPath = await csvDownload.path();
+  expect(csvPath).toBeTruthy();
+  const csvText = readFileSync(csvPath!, 'utf-8');
+  expect(csvText).toContain(',=1+1');
+  expect(csvText).not.toContain("'=1+1");
+
+  // Switch back to Excel: warning is gone
+  await formatGroup.getByText('Excel (.xlsx)').click();
+  await expect(page.getByText(/text that Excel could run as a formula/i)).toHaveCount(0);
 });

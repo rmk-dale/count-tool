@@ -219,6 +219,7 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
 <li>Nothing blocks the download: every flag is a warning to check, not a stop.</li>
 <li>Zero-quantity rows stay in the table as <b>Zero qty · not exported</b> and are filtered out by <code>writeOutputWorkbook</code>.</li>
 <li><code>export</code> returns the .xlsx or .csv bytes; the page saves them through a Blob URL and revokes it.</li>
+<li>With CSV selected, the page warns about text that Excel could run as a formula, and the values are exported unchanged.</li>
 </ul>
 </div>
 </div>
