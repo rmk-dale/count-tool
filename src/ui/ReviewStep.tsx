@@ -405,7 +405,7 @@ export function ReviewStep({
     summary.flagCounts.duplicateBatch > 0
   ) {
     statusTone = 'warn';
-    statusText = `${summary.flagCounts.duplicateBatch.toLocaleString()} rows share a batch — Samooha may reject the import`;
+    statusText = `${summary.flagCounts.duplicateBatch.toLocaleString()} rows share a batch in the same locator — Samooha may reject the import`;
   }
 
   const showDuplicateBanner = summary.flagCounts.duplicateBatch > 0 && !overrides.replaceAll;
@@ -658,7 +658,7 @@ export function ReviewStep({
               <span>
                 {overrides.fixDuplicates
                   ? `${summary.flagCounts.duplicateBatch.toLocaleString()} duplicate rows now have STK numbers.`
-                  : `${summary.flagCounts.duplicateBatch.toLocaleString()} rows share the same batch number (${dupBatchListText}). Samooha may reject this file.`}
+                  : `${summary.flagCounts.duplicateBatch.toLocaleString()} rows share a batch number with another row in the same locator (${dupBatchListText}). Samooha may reject this file.`}
               </span>
             </div>
 
