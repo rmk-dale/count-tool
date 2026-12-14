@@ -3,7 +3,11 @@ import { parsePack } from '../core/parsePack';
 import { parseSamooha } from '../core/parseSamooha';
 import { processCount } from '../core/process';
 import type { PackRow, ProcessedRow, SamoohaRow } from '../core/types';
-import { writeExceptionsWorkbook, writeOutputWorkbook } from '../core/writeOutput';
+import {
+  writeExceptionsWorkbook,
+  writeOutputCsv,
+  writeOutputWorkbook,
+} from '../core/writeOutput';
 import type { WorkerRequest, WorkerResponse } from './protocol';
 
 let cachedSamoohaRows: SamoohaRow[] = [];
@@ -70,7 +74,9 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
       case 'export': {
         const bytes =
           req.kind === 'main'
-            ? writeOutputWorkbook(cachedProcessedRows, req.stockTakeName)
+            ? req.format === 'csv'
+              ? writeOutputCsv(cachedProcessedRows)
+              : writeOutputWorkbook(cachedProcessedRows, req.stockTakeName)
             : writeExceptionsWorkbook(cachedProcessedRows, req.stockTakeName);
         const copy = new Uint8Array(bytes.byteLength);
         copy.set(bytes);

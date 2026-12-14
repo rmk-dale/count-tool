@@ -1,4 +1,5 @@
 import type {
+  OutputFormat,
   ProcessOverrides,
   ProcessResult,
   ProcessSettings,
@@ -29,6 +30,7 @@ export type WorkerRequest =
       type: 'export';
       stockTakeName: string;
       kind: 'main' | 'exceptions';
+      format: OutputFormat;
     }
   | { id: number; type: 'reset' };
 

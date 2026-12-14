@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.4 · 2026-12-07 (zero-quantity rows left out of the download, see §13) · Owner: Carls Dale Escalo (IT)
+Version 1.5 · 2026-12-14 (download as Excel or CSV, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -10,7 +10,7 @@ Count Tool is a static web app that fills batch numbers into a stock count. The 
 1. **Samooha export**: the system's *Locator Count Sheet*. It lists locators and, under each one, the products with their batch numbers.
 2. **The Pack count**: the physical count, one row per Locator + Product. The Batch Number column is blank.
 
-The app matches each Pack row to Samooha on **Locator + Product** (falling back to **Product** alone when that pair isn't in Samooha), fills in the batch, and gives rows it can't fill a generated batch built from the user's stock take name (`STK-123456789-0`, `-1`, `-2`…). The user downloads the result as an .xlsx file in the layout Samooha imports.
+The app matches each Pack row to Samooha on **Locator + Product** (falling back to **Product** alone when that pair isn't in Samooha), fills in the batch, and gives rows it can't fill a generated batch built from the user's stock take name (`STK-123456789-0`, `-1`, `-2`…). The user downloads the result as an Excel (.xlsx) or CSV (.csv) file in the layout Samooha imports.
 
 All processing happens in the user's browser. Nothing is uploaded, stored or logged.
 
@@ -27,7 +27,7 @@ The IT department only, on desktop browsers (Chrome/Edge). It must also be usabl
 | Layer | Choice | Notes |
 |---|---|---|
 | Build | Vite + React 18 + TypeScript (strict) | Static output in `dist/` |
-| Excel I/O | SheetJS (`xlsx`), current community edition from `https://cdn.sheetjs.com` (not the stale npm `xlsx@0.18`) | Reads .xlsx, .xls and .csv; writes .xlsx |
+| Excel I/O | SheetJS (`xlsx`), current community edition from `https://cdn.sheetjs.com` (not the stale npm `xlsx@0.18`) | Reads .xlsx, .xls and .csv; writes .xlsx and .csv |
 | Processing | Web Worker | Parsing and matching run off the main thread |
 | UI | Tailwind CSS + TanStack Table (+ `@tanstack/react-virtual`) | Review table must handle 10,000+ rows |
 | Tests | Vitest (unit, core logic) + Playwright (one end-to-end upload → download test) | Fixtures in `/fixtures` |
@@ -138,7 +138,7 @@ This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate",
 ### 5.6 Other flags
 | Flag | Condition |
 |---|---|
-| `zeroQty` | Quantity is 0 or empty. **The row is left out of the downloaded .xlsx.** It stays in the review table (chip "Zero qty · not exported", batch shown as "Not exported") and in Export exceptions. It gets no batch, uses no STK number and is not counted as a duplicate. |
+| `zeroQty` | Quantity is 0 or empty. **The row is left out of the downloaded file (Excel and CSV).** It stays in the review table (chip "Zero qty · not exported", Batch Number cell left empty) and in Export exceptions. It gets no batch, uses no STK number and is not counted as a duplicate. |
 | `duplicateRow` | The same Locator + Product key appears on 2+ Pack rows |
 | `otherLocator` | The batch came from the product-only fallback (§5.1), not from the row's own locator |
 | `multiBatch` | Samooha had 2+ batches for the row; the first listed was used (§5.2) |
@@ -179,20 +179,40 @@ There are three steps in a left rail. A step can be revisited at any time, and t
 - **Filter chips with counts**: All, Found, N/A, Duplicate batch, Zero qty, Duplicate row, Name clash, Other locator, Multiple batches. Clicking a chip filters the table.
 - **Table columns**: Locator, Product, Description, UOM, Qty, Batch Number, Indicators. Generated batches are shown in the accent colour. Batch cells have the bulk-replace menu (§5.7). Table text can be searched.
 - **Status line**: e.g. "71 rows share a batch — Samooha may reject the import", or "Ready: 74 rows".
-- **Download button**: `Download {name}.xlsx`.
-- **Export exceptions button**: a separate .xlsx with only flagged rows plus a `Flags` column. It is never added to the main output.
+- **File format choice**: a two-option control directly left of the Download button, **Excel (.xlsx)** and **CSV (.csv)**. Exactly one is selected; the default is Excel. Picking a format only changes the selection; it does not start a download or re-run processing.
+  - It is a radio group labelled "File format" for assistive tech: arrow keys move between options, with a visible focus state. It is disabled while a file is being prepared.
+  - The selected option uses neutral colours, not the orange accent (the accent is reserved, see below).
+  - The choice is kept while the tab is open, including when the user goes back to another step. Start over resets it to Excel. It is not saved anywhere.
+- **Download button**: `Download {name}.xlsx` or `Download {name}.csv`, following the selected format. One click downloads one file.
+- **Export exceptions button**: always a separate .xlsx, whatever format is selected, with only flagged rows plus a `Flags` column. It is never added to the main output.
 - **Start over button**: clears all state after a confirm dialog built into the page (no `window.confirm`).
 
 Visual direction: follow the mock-up in the plan link. Neutral aluminium grey surfaces, black text, one orange accent (`#ff4f00`) used only for generated batches and the primary button, Geist font, light and dark theme following the system setting.
 
 ## 7. Output file
 
-- File name: `{stock take name}.xlsx`. One sheet, named with the stock take name (cut to 31 characters; `[]:*?/\` removed).
+The user picks the format in Step 3 (§6). Both formats hold the same rows, columns and values; only the file type differs.
+
+### 7.1 Both formats
 - Columns in this exact order, header in row 1:
   `Locator | Product | Description | UOM | Quantity | Batch Number | Mfg Date | Expiry Date | Remarks`
 - One row per Pack count row, in Pack order, except zero-quantity rows, which are left out (§5.6).
-- Quantity is written as a number. Mfg and Expiry dates are written as real Excel dates with format `dd-mmm-yyyy`. Other columns are copied from the Pack file unchanged (§5.8 for UOM).
+- Other columns are copied from the Pack file unchanged (§5.8 for UOM).
 - No formulas, styling, extra sheets or helper columns, so Samooha imports it cleanly.
+
+### 7.2 Excel (.xlsx), the default
+- File name: `{stock take name}.xlsx`. One sheet, named with the stock take name (cut to 31 characters; `[]:*?/\` removed).
+- Quantity is written as a number. Mfg and Expiry dates are written as real Excel dates with format `dd-mmm-yyyy`.
+
+### 7.3 CSV (.csv)
+The format follows the team's existing CSV count file (`fixtures/pack-STK-26120001.csv`).
+- File name: `{stock take name}.csv`, MIME type `text/csv;charset=utf-8`.
+- Comma-separated, UTF-8 **without** a byte-order mark (BOM), `\n` line endings. A BOM could stop Samooha from recognising the first header, `Locator`.
+- Dates are text in the form `01-Dec-2025`. They must never appear as Excel serial numbers (`45992`).
+- Quantity is a plain number with no thousands separator. Empty values are empty fields.
+- A value containing a comma, double quote or line break is wrapped in double quotes, and inner quotes are doubled.
+- Values are written exactly as they are. Nothing is prefixed or escaped for Excel, because that would change what Samooha imports.
+- Opening the CSV in Excel and saving it again can change values (e.g. drop leading zeros). Users who want to look at or edit the file in Excel should download the .xlsx.
 
 ## 8. Test fixtures (in `/fixtures`)
 
@@ -234,22 +254,30 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, which als
 
 1. For each of the three scenarios (default, fix duplicates, replace all), running core `process()` on the 2025 fixture pair produces output identical to its expected JSON (batch values and flags, row by row).
 2. Parsing the 2026 test export gives the correct locator for every product row, finds Document # `STK-26120001`, and uses the first listed batch for keys with 2 batches (OB1-A01 / HMR11106WHT0M → `STK-25120001-6`).
-3. The downloaded .xlsx reopens with the 9 exact headers, numeric quantities and real dates, contains no zero-quantity rows, and its batches match what the review table showed.
+3. The downloaded .xlsx (the default format) reopens with the 9 exact headers, numeric quantities and real dates, contains no zero-quantity rows, and its batches match what the review table showed.
 4. Changing the start number, padding, the duplicate fix, Replace all or a bulk replace updates the batch numbers immediately and keeps them contiguous in row order.
 5. With DevTools open, a full upload → download run makes **zero** network requests after the initial page load.
 6. A 10,000-row Pack file processes in under 3 seconds on an office PC, and the table scrolls smoothly.
 7. Every error case in §6 shows its message instead of a blank or crashed screen.
 8. The UI works with keyboard only, and every control has a visible focus state.
+9. With CSV selected, the 2025 pair downloads `STK-25120001.csv` with 74 lines (header + 73 rows). It has no BOM, its first line is the 9 exact headers joined by commas, and its dates read like `01-Dec-2025`. Its values match the .xlsx from the same run, cell by cell.
+10. Switching the format changes the Download button's file name and nothing else: batches, flags and filters stay the same. The choice survives going to Settings and back, and Start over resets it to Excel.
 
 ## 11. Open items (defaults apply until decided)
 
 1. **Access protection**: Vercel Deployment Protection (which options depend on the plan) or hosting on the company servers managed by Kollab. The build is static either way.
 2. **Raw Samooha export format**: confirm it is always .xlsx with the §3 layout. Re-check the parser if the system exports .xls or .csv differently.
+3. **Samooha CSV import**: test one downloaded .csv in Samooha before the team relies on it. Confirm that it accepts the file and reads the dates and any accented characters correctly.
 
 ## 12. Out of scope
 User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout.
 
 ## 13. Changelog
+
+**v1.5 (2026-12-14): download as Excel or CSV**
+- New "File format" choice beside the Download button: Excel (.xlsx, default) or CSV (.csv) (§6).
+- §7 split into rules for both formats, Excel and CSV. The Excel output is unchanged.
+- Export exceptions stays .xlsx only.
 
 **v1.4 (2026-12-07): zero-quantity rows left out of the download**
 - Rows with quantity 0 or empty are flagged `zeroQty` ("Zero qty · not exported", warning tone) and left out of the downloaded .xlsx (§5.6, §7). They stay in the review table and Export exceptions.

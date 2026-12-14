@@ -1,4 +1,9 @@
-import type { ProcessOverrides, ProcessResult, ProcessSettings } from '../core/types';
+import type {
+  OutputFormat,
+  ProcessOverrides,
+  ProcessResult,
+  ProcessSettings,
+} from '../core/types';
 import type {
   PackFileSummary,
   SamoohaFileSummary,
@@ -68,9 +73,13 @@ export class ProcessorClient {
     throw new Error('Unexpected worker response for process.');
   }
 
-  async exportWorkbook(stockTakeName: string, kind: 'main' | 'exceptions'): Promise<ArrayBuffer> {
+  async exportWorkbook(
+    stockTakeName: string,
+    kind: 'main' | 'exceptions',
+    format: OutputFormat = 'xlsx',
+  ): Promise<ArrayBuffer> {
     const id = this.nextId++;
-    const res = await this.send({ id, type: 'export', stockTakeName, kind });
+    const res = await this.send({ id, type: 'export', stockTakeName, kind, format });
     if (res.ok && res.type === 'export') return res.buffer;
     throw new Error('Unexpected worker response for export.');
   }

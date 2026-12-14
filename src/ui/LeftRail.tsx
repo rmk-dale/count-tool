@@ -39,7 +39,7 @@ const STEPS: Array<{
     id: 'review',
     number: '03',
     label: 'Review & download',
-    sublabel: 'Verify & export .xlsx',
+    sublabel: 'Verify & export file',
     icon: Table2,
   },
 ];
