@@ -70,6 +70,7 @@ const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn
   na: { label: 'N/A', tone: 'warn' },
   duplicateBatch: { label: 'Duplicate batch', tone: 'warn' },
   zeroQty: { label: 'Zero qty · not exported', tone: 'warn' },
+  noDescription: { label: 'No description', tone: 'warn' },
   duplicateRow: { label: 'Duplicate row', tone: 'warn' },
   clash: { label: 'Name clash', tone: 'err' },
   multiBatch: { label: 'Multiple batches', tone: 'neutral' },
@@ -81,6 +82,7 @@ const FILTER_ORDER: Array<{ id: FilterId; label: string }> = [
   { id: 'na', label: 'N/A' },
   { id: 'duplicateBatch', label: 'Duplicate batch' },
   { id: 'zeroQty', label: 'Zero qty' },
+  { id: 'noDescription', label: 'No description' },
   { id: 'duplicateRow', label: 'Duplicate row' },
   { id: 'clash', label: 'Name clash' },
   { id: 'multiBatch', label: 'Multiple batches' },
@@ -106,6 +108,14 @@ function FlagPill({ flag }: { flag: RowFlag }) {
     >
       {meta.label}
     </span>
+  );
+}
+
+/** Total quantity (§6): rows without a description are not counted. */
+function sumQuantity(rows: ProcessedRow[]): number {
+  return rows.reduce(
+    (sum, row) => (row.flags.includes('noDescription') ? sum : sum + (row.quantity || 0)),
+    0,
   );
 }
 
@@ -194,6 +204,10 @@ export function ReviewStep({
     });
   }, [result.rows, activeFilter, searchQuery]);
 
+  const totalQuantity = useMemo(() => sumQuantity(result.rows), [result.rows]);
+  const shownQuantity = useMemo(() => sumQuantity(filteredRows), [filteredRows]);
+  const isFiltered = activeFilter !== 'all' || searchQuery.trim() !== '';
+
   const columns = useMemo(
     () => [
       columnHelper.accessor('locator', {
@@ -217,15 +231,20 @@ export function ReviewStep({
       columnHelper.accessor('description', {
         header: 'Description',
         size: 240,
-        cell: (info) => (
-          <span
-            className="block truncate text-xs"
-            style={{ color: 'var(--text-secondary)' }}
-            title={info.getValue()}
-          >
-            {info.getValue()}
-          </span>
-        ),
+        cell: (info) =>
+          info.row.original.flags.includes('noDescription') ? (
+            <span className="text-xs font-medium" style={{ color: 'var(--warn-text)' }}>
+              (blank)
+            </span>
+          ) : (
+            <span
+              className="block truncate text-xs"
+              style={{ color: 'var(--text-secondary)' }}
+              title={info.getValue()}
+            >
+              {info.getValue()}
+            </span>
+          ),
       }),
       columnHelper.accessor('uom', {
         header: 'UOM',
@@ -371,6 +390,7 @@ export function ReviewStep({
           r.flags.includes('multiBatch') ||
           r.flags.includes('duplicateBatch') ||
           r.flags.includes('zeroQty') ||
+          r.flags.includes('noDescription') ||
           r.flags.includes('duplicateRow') ||
           r.flags.includes('clash'),
       ).length,
@@ -403,6 +423,9 @@ export function ReviewStep({
   ) {
     statusTone = 'warn';
     statusText = `${summary.flagCounts.duplicateBatch.toLocaleString()} rows repeat the same locator, product and batch — Samooha may reject the import`;
+  } else if (summary.flagCounts.noDescription > 0) {
+    statusTone = 'warn';
+    statusText = `${summary.flagCounts.noDescription.toLocaleString()} ${summary.flagCounts.noDescription === 1 ? 'row has' : 'rows have'} a quantity but no description`;
   }
 
   const showDuplicateBanner = summary.flagCounts.duplicateBatch > 0 && !overrides.replaceAll;
@@ -780,25 +803,34 @@ export function ReviewStep({
             })}
           </div>
 
-          <div className="relative w-full sm:w-64">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
-              style={{ color: 'var(--text-muted)' }}
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search locator, product, batch…"
-              aria-label="Search table"
-              className="w-full rounded-lg border py-1.5 pl-8 pr-3 text-xs"
-              style={{
-                backgroundColor: 'var(--surface-elevated)',
-                borderColor: 'var(--border-strong)',
-                color: 'var(--text-primary)',
-              }}
-            />
+          <div className="ml-auto flex items-center gap-3">
+            <p className="whitespace-nowrap text-xs" style={{ color: 'var(--text-secondary)' }}>
+              Total qty:{' '}
+              <span className="font-mono-code font-semibold" style={{ color: 'var(--text-primary)' }}>
+                {shownQuantity.toLocaleString()}
+              </span>
+              {isFiltered && ` of ${totalQuantity.toLocaleString()}`}
+            </p>
+            <div className="relative w-64">
+              <Search
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2"
+                style={{ color: 'var(--text-muted)' }}
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search locator, product, batch…"
+                aria-label="Search table"
+                className="w-full rounded-lg border py-1.5 pl-8 pr-3 text-xs"
+                style={{
+                  backgroundColor: 'var(--surface-elevated)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>

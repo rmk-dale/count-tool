@@ -183,6 +183,7 @@ export function processCount(
     multiBatch: 0,
     duplicateBatch: 0,
     zeroQty: 0,
+    noDescription: 0,
     duplicateRow: 0,
     clash: 0,
   };
@@ -237,6 +238,7 @@ export function processCount(
     if (item.hasMultipleBatches) flags.push('multiBatch');
     if (isDuplicateBatch) flags.push('duplicateBatch');
     if (item.isZeroQty) flags.push('zeroQty');
+    if (!item.isZeroQty && !packRow.description.trim()) flags.push('noDescription');
     if (item.isDuplicateRow) flags.push('duplicateRow');
     if (isClash) flags.push('clash');
 

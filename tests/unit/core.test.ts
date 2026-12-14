@@ -566,6 +566,34 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
     const matrix = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!, { header: 1 });
     expect(matrix.length).toBe(3); // header + 2 rows
   });
+
+  it('flags a row with a quantity but no description, and still exports it (§5.6)', () => {
+    const rows: PackRow[] = [
+      { ...packRows[0]!, description: '' },
+      { ...packRows[1]!, description: '   ' },
+      { ...packRows[2]!, description: '', quantity: 0 },
+      { ...packRows[2]!, index: 3, locator: 'A8', description: '', quantity: null },
+      { ...packRows[2]!, index: 4, locator: 'A7' },
+    ];
+    const settings = { stockTakeName: 'STK-X', startNumber: 0, padding: 0, uom: 'blank' } as const;
+    const res = processCount(samoohaRows, rows, settings);
+    expect(res.rows.map((r) => r.flags.includes('noDescription'))).toEqual([
+      true,
+      true,
+      false, // zero quantity: not exported, so no warning
+      false, // empty quantity
+      false, // has a description
+    ]);
+    expect(res.summary.flagCounts.noDescription).toBe(2);
+    expect(res.rows[0]?.batchNumber).toBe('B-SHARED');
+
+    const read = (bytes: Uint8Array) => {
+      const wb = XLSX.read(bytes, { type: 'array' });
+      return XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!);
+    };
+    expect(read(writeOutputWorkbook(res.rows, 'STK-X')).map((r) => r.Locator)).toEqual(['A1', 'A2', 'A7']);
+    expect(read(writeExceptionsWorkbook(res.rows, 'STK-X'))[0]?.Flags).toContain('noDescription');
+  });
 });
 
 describe('Output workbook writer', () => {

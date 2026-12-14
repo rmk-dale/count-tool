@@ -45,6 +45,7 @@ export type RowFlag =
   | 'multiBatch'
   | 'duplicateBatch'
   | 'zeroQty'
+  | 'noDescription'
   | 'duplicateRow'
   | 'clash';
 
@@ -95,4 +96,88 @@ export class ParseError extends Error {
     super(message);
     this.name = 'ParseError';
   }
+}
+
+export type ManualOptionalColumn =
+  | 'Description'
+  | 'UOM'
+  | 'Quantity'
+  | 'Mfg Date'
+  | 'Expiry Date'
+  | 'Remarks';
+
+export interface ManualRow {
+  index: number;
+  sourceRow: number;
+  locator: string;
+  product: string;
+  description: string | null;
+  uom: string | null;
+  quantity: number | null;
+  quantityText: string | null;
+  batchNumber: string | null;
+  mfgDate: string | null;
+  expiryDate: string | null;
+  remarks: string | null;
+}
+
+export interface ManualParseResult {
+  sheetName: string;
+  rowCount: number;
+  rows: ManualRow[];
+  missingColumns: ManualOptionalColumn[];
+  allBatchesEmpty: boolean;
+}
+
+export type CompareResultKind =
+  | 'match'
+  | 'batch'
+  | 'quantity'
+  | 'other'
+  | 'stkNumber'
+  | 'onlyApp'
+  | 'onlyManual'
+  | 'zeroQty';
+
+export interface CompareFieldDiff {
+  column: 'Description' | 'UOM' | 'Mfg Date' | 'Expiry Date' | 'Remarks';
+  manual: string | null;
+  app: string | null;
+}
+
+export interface CompareRow {
+  key: string;
+  locator: string;
+  product: string;
+  manualBatch: string | null;
+  appBatch: string | null;
+  appBatchIsGenerated: boolean;
+  manualQty: number | null;
+  manualQtyText: string | null;
+  appQty: number | null;
+  results: CompareResultKind[];
+  otherDiffs: CompareFieldDiff[];
+  manualRow: number | null;
+  note: string | null;
+  toCheck: boolean;
+}
+
+export interface CompareTotals {
+  match: number;
+  batch: number;
+  quantity: number;
+  other: number;
+  stkNumber: number;
+  onlyApp: number;
+  onlyManual: number;
+  zeroQty: number;
+  toCheck: number;
+  manualRows: number;
+  appRows: number;
+  hasSharedKeys: boolean;
+}
+
+export interface CompareResult {
+  rows: CompareRow[];
+  totals: CompareTotals;
 }

@@ -1,6 +1,14 @@
-import { Check, FileSpreadsheet, RotateCcw, ShieldCheck, SlidersHorizontal, Table2 } from 'lucide-react';
+import {
+  Check,
+  FileSpreadsheet,
+  GitCompareArrows,
+  RotateCcw,
+  ShieldCheck,
+  SlidersHorizontal,
+  Table2,
+} from 'lucide-react';
 
-export type StepId = 'upload' | 'settings' | 'review';
+export type StepId = 'upload' | 'settings' | 'compare' | 'review';
 
 interface LeftRailProps {
   currentStep: StepId;
@@ -10,6 +18,7 @@ interface LeftRailProps {
   samoohaReady: boolean;
   packReady: boolean;
   hasProcessed: boolean;
+  compareComplete: boolean;
   onSelectStep: (step: StepId) => void;
   onRequestStartOver: () => void;
 }
@@ -36,8 +45,15 @@ const STEPS: Array<{
     icon: SlidersHorizontal,
   },
   {
-    id: 'review',
+    id: 'compare',
     number: '03',
+    label: 'Compare',
+    sublabel: 'Optional check',
+    icon: GitCompareArrows,
+  },
+  {
+    id: 'review',
+    number: '04',
     label: 'Review & download',
     sublabel: 'Verify & export file',
     icon: Table2,
@@ -52,6 +68,7 @@ export function LeftRail({
   samoohaReady,
   packReady,
   hasProcessed,
+  compareComplete,
   onSelectStep,
   onRequestStartOver,
 }: LeftRailProps) {
@@ -64,6 +81,7 @@ export function LeftRail({
   const isCompleted = (id: StepId) => {
     if (id === 'upload') return samoohaReady && packReady;
     if (id === 'settings') return hasProcessed;
+    if (id === 'compare') return compareComplete;
     return false;
   };
 
