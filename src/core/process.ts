@@ -17,6 +17,10 @@ export function makeLocatorProductKey(locator: string, product: string): string 
   return `${normalizeKeyPart(locator)}|${normalizeKeyPart(product)}`;
 }
 
+function makeLocatorBatchKey(locator: string, trimmedBatch: string): string {
+  return `${normalizeKeyPart(locator)}|${trimmedBatch}`;
+}
+
 export function formatGeneratedBatch(
   stockTakeName: string,
   counter: number,
@@ -168,21 +172,29 @@ export function processCount(
   const bulkReplacedSet = new Set(bulkReplaced.map((b) => b.trim()));
 
   // Pass 2: Duplicate batch check (§5.5) — after §5.2 and bulk replaces,
-  // before fixDuplicates & replaceAll. Matching is exact after trimming.
-  const dupCounts = new Map<string, number>();
+  // before fixDuplicates & replaceAll. Same normalized locator + exact trimmed batch.
+  const dupCounts = new Map<string, { batch: string; count: number }>();
   // Zero-quantity rows are left out of the download (§5.6), so they never count.
   for (const item of intermediate) {
     if (item.resolvedBatch !== null && !item.isZeroQty) {
       const trimmed = item.resolvedBatch.trim();
       if (trimmed && !bulkReplacedSet.has(trimmed)) {
-        dupCounts.set(trimmed, (dupCounts.get(trimmed) ?? 0) + 1);
+        const dupKey = makeLocatorBatchKey(item.packRow.locator, trimmed);
+        const entry = dupCounts.get(dupKey);
+        if (entry) {
+          entry.count += 1;
+        } else {
+          dupCounts.set(dupKey, { batch: trimmed, count: 1 });
+        }
       }
     }
   }
 
   const duplicateBatchValues: string[] = [];
-  for (const [batch, count] of dupCounts.entries()) {
-    if (count >= 2) {
+  const seenDuplicateBatches = new Set<string>();
+  for (const { batch, count } of dupCounts.values()) {
+    if (count >= 2 && !seenDuplicateBatches.has(batch)) {
+      seenDuplicateBatches.add(batch);
       duplicateBatchValues.push(batch);
     }
   }
@@ -212,7 +224,7 @@ export function processCount(
       !item.isZeroQty &&
       trimmedResolved !== null &&
       !isBulkReplaced &&
-      (dupCounts.get(trimmedResolved) ?? 0) >= 2;
+      (dupCounts.get(makeLocatorBatchKey(packRow.locator, trimmedResolved))?.count ?? 0) >= 2;
 
     // Zero-quantity rows are not exported: no batch, no STK number used up.
     const shouldGenerate =

@@ -43,10 +43,10 @@ test('full upload → settings → review → download flow with zero network re
 
   // Duplicate banner appears by default (§5.5)
   await expect(
-    page.getByText(/71 rows share the same batch number \(PUI-000001495\)\. Samooha may reject this file\./i),
+    page.getByText(/71 rows share a batch number with another row in the same locator \(PUI-000001495\)\. Samooha may reject this file\./i),
   ).toBeVisible();
   await expect(
-    page.getByText(/71 rows share a batch — Samooha may reject the import/i),
+    page.getByText(/71 rows share a batch in the same locator — Samooha may reject the import/i),
   ).toBeVisible();
 
   // Click "Give them STK numbers" on the duplicate banner

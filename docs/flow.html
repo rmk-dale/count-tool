@@ -151,16 +151,16 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
 <div>
 <h3>Pass 2 · Duplicate check</h3>
 <div class="src mono note" style="margin:0 0 8px">process.ts · dupCounts</div>
-<p>Counts every resolved batch across all rows, exact after trimming. A batch on 2 or more rows marks every one of those rows <code>duplicateBatch</code>, the Samooha import rule the team used to check with <code>COUNTIF</code>.</p>
+<p>Counts each normalized locator + exact trimmed batch across all output rows. A batch on 2 or more rows in the same locator marks every one of those rows <code>duplicateBatch</code> (the Samooha import rule).</p>
 <ul>
 <li>N/A rows have no batch yet, so they are never duplicates.</li>
 <li>Zero-quantity rows are skipped: they won't be in the download, so they can't clash in Samooha.</li>
 <li>Batches the user bulk-replaced are left out of the count.</li>
 <li>Runs before the duplicate fix, so the flag stays on rows the fix changed.</li>
 </ul>
-<p class="note">The fallback can create duplicates: a batch borrowed from another locator is often used by that locator's own Pack row too. In the 2026 test pair this gives 10 rows over 5 batches.</p>
+<p class="note">The same batch in different locators is not a duplicate: one batch can be stored in several places. In the 2026 test pair only 3 rows are duplicates: <code>PUI-000001987</code> on OB1-A08.</p>
 </div>
-<figure class="fig2"><svg id="p2svg" viewBox="0 0 640 345" role="img" aria-label="Pass 2: 71 rows resolve to PUI-000001495 and form one duplicate group; row 23 also matches it through the product fallback but has zero quantity, so it is skipped; SARD-25090065 and PUI-000001285 appear once each."></svg></figure>
+<figure class="fig2"><svg id="p2svg" viewBox="0 0 640 345" role="img" aria-label="Pass 2: 71 rows resolve to PUI-000001495 across 8 locators and form 8 duplicate groups (one per locator); row 23 also matches it through the product fallback but has zero quantity, so it is skipped; SARD-25090065 and PUI-000001285 appear once each."></svg></figure>
 </div>
 <div class="pass">
 <div>
@@ -207,7 +207,7 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
 <div class="src mono">process.ts · processCount()</div>
 <ul>
 <li><b>Resolve.</b> Locator + Product first, then product under any locator. 1 batch → <code>found</code>; 2+ → the first listed, <code>found</code> + <code>multiBatch</code>; 0 → <code>na</code>.</li>
-<li><b>Duplicate check.</b> Counts each resolved batch across all rows, skipping bulk-replaced and zero-quantity ones. 2+ rows → every row in the group is flagged <code>duplicateBatch</code>.</li>
+<li><b>Duplicate check.</b> Counts each normalized locator + resolved batch across all rows, skipping bulk-replaced and zero-quantity ones. 2+ rows in the same locator → every row in the group is flagged <code>duplicateBatch</code>.</li>
 <li><b>Number and flag.</b> Walks the rows in Pack order with one counter. A row gets <span class="stk mono">{name}-{n}</span> if it is N/A, a fixed duplicate, a bulk-replaced batch, or Replace all is on, unless its quantity is zero: then it gets no batch at all. Then the clash check, UOM fill and remaining flags.</li>
 </ul>
 </div>
@@ -263,7 +263,7 @@ const N={
  index:{x:360,y:262,w:140,h:62,t:['Samooha index','key → batches']},
  rows:{x:360,y:420,w:140,h:62,t:['Pack rows','key counts']},
  p1:{x:548,y:330,w:130,h:84,t:['Pass 1','Resolve','found · na']},
- p2:{x:712,y:330,w:130,h:84,t:['Pass 2','Duplicate check','batch on 2+ rows']},
+ p2:{x:712,y:330,w:130,h:84,t:['Pass 2','Duplicate check','same locator + batch']},
  p3:{x:876,y:330,w:130,h:84,t:['Pass 3','Number + flag','one counter']},
  write:{x:1050,y:340,w:130,h:64,t:['writeOutput','9 columns']},
  outM:{x:1206,y:300,w:104,h:58,t:['{name}.xlsx/.csv','import file'],kind:'file',acc:1},
@@ -317,14 +317,14 @@ const P25='STK-25120001',P26='STK-26120001';
 const ROWS=[
  {id:'found',t:'OB1-A07 · HMM11146WHT0M',s:'2025 · one batch, same locator',yr:2025,via:'key',opts:['SARD-25090065'],row:57,
   R:{keep:['SARD-25090065',['found']],dup:['SARD-25090065',['found']],all:[P25+'-55',['found']]}},
- {id:'dup',t:'OB1-A01 · HMH11013BLK28',s:'2025 · batch shared by 71 rows',yr:2025,via:'key',opts:['PUI-000001495'],row:1,dupN:71,
+ {id:'dup',t:'OB1-A01 · HMH11013BLK28',s:'2025 · shared by 10 rows in OB1-A01',yr:2025,via:'key',opts:['PUI-000001495'],row:1,dupN:10,
   R:{keep:['PUI-000001495',['found','duplicateBatch']],dup:[P25+'-0',['found','duplicateBatch']],all:[P25+'-0',['found','duplicateBatch']]}},
  {id:'other',t:'OB1-A02 · HMH13033HGY28',s:'2026 · only under another locator',yr:2026,via:'product',opts:['STK-25120002-5'],where:'OB1-A01',row:14,
   R:{keep:['STK-25120002-5',['found','otherLocator']],dup:['STK-25120002-5',['found','otherLocator']],all:[P26+'-13',['found','otherLocator']]}},
  {id:'multi',t:'OB1-A01 · HMR11106WHT0M',s:'2026 · two batches, same locator',yr:2026,via:'key',opts:['STK-25120001-6','STK-25120245-422'],ignored:'OB1-A04 also has STK-25120001-26; it is ignored because OB1-A01 has its own batches.',row:7,
   R:{keep:['STK-25120001-6',['found','multiBatch']],dup:['STK-25120001-6',['found','multiBatch']],all:[P26+'-6',['found','multiBatch']]}},
- {id:'multi2',t:'OB1-A01 · HMR11103WHTXL',s:'2026 · two batches, another locator',yr:2026,via:'product',opts:['PUI-000002156','PUI-000002094'],where:'OB1-A06',row:6,dupN:2,
-  R:{keep:['PUI-000002156',['found','otherLocator','multiBatch','duplicateBatch']],dup:[P26+'-5',['found','otherLocator','multiBatch','duplicateBatch']],all:[P26+'-5',['found','otherLocator','multiBatch','duplicateBatch']]}},
+ {id:'multi2',t:'OB1-A01 · HMR11103WHTXL',s:'2026 · two batches, another locator',yr:2026,via:'product',opts:['PUI-000002156','PUI-000002094'],where:'OB1-A06',row:6,
+  R:{keep:['PUI-000002156',['found','otherLocator','multiBatch']],dup:['PUI-000002156',['found','otherLocator','multiBatch']],all:[P26+'-5',['found','otherLocator','multiBatch']]}},
  {id:'na',t:'OB1-A01 · HMH11013BLK28',s:'2026 · not in Samooha at all',yr:2026,via:'none',opts:[],row:1,
   R:{keep:[P26+'-0',['na']],dup:[P26+'-0',['na']],all:[P26+'-0',['na']]}},
  {id:'zero',t:'OB1-A03 · HMR11066WHT0M',s:'2025 · quantity 0, left out',yr:2025,via:'product',opts:['PUI-000001495'],where:'OB1-A04',row:23,zero:1,
@@ -351,7 +351,7 @@ function compute(){
   s.push(['Output',`Left out of the download. The review shows an empty Batch Number cell and the <b>Zero qty · not exported</b> chip; Export exceptions lists it.`]);
   return {s,flags,batch:"— no batch",gen:false,decider:'p2',zero:1};
  }
- s.push(['Pass 2',isDup?`${C(resolved)} is on ${r.dupN} output rows → every one is flagged <b>duplicateBatch</b>.`:resolved?`${C(resolved)} is on no other row: not a duplicate.`:'No batch, so nothing to compare.']);
+ s.push(['Pass 2',isDup?`${C(resolved)} is on ${r.dupN} output rows in ${loc} → every one is flagged <b>duplicateBatch</b>.`:resolved?`${C(resolved)} is on no other row in this locator: not a duplicate.`:'No batch, so nothing to compare.']);
  const gen=batch!==resolved;
  let decider='p1';
  if(gen){
@@ -368,9 +368,9 @@ function compute(){
 }
 function noteOf(){const r=ROWS.find(x=>x.id===ST.row),m=ST.mode;
  if(r.id==='other'&&m!=='all')return 'Before v1.2 this row was N/A and got a generated STK-26120001 number.';
- if(r.id==='multi2'&&m==='keep')return 'Pack row 67 (OB1-A08 · HMR13123WHTXL) also gets PUI-000002156 as its first listed batch, so both rows are flagged. Give them STK numbers renumbers them.';
+ if(r.id==='multi2'&&m!=='all')return 'Pack row 67 (OB1-A08 · HMR13123WHTXL) also gets PUI-000002156, but in a different locator (OB1-A08), so neither row is a duplicate.';
  if(r.id==='multi'&&m!=='all')return 'Before v1.3 this was a conflict the user had to resolve.';
- if(r.id==='dup'&&m==='keep')return '71 rows share this batch. OB1-A03 / HMR11066WHT0M also matches it through the fallback, but its quantity is 0, so it is not counted. The banner warns that Samooha may reject the file.';
+ if(r.id==='dup'&&m==='keep')return '10 rows in OB1-A01 share this batch (and 71 across all 8 locators, in 8 groups). OB1-A03 / HMR11066WHT0M also matches it through the fallback, but its quantity is 0, so it is not counted. The banner warns that Samooha may reject the file.';
  if(r.id==='zero')return 'Before v1.4 this row was exported with PUI-000001495 and counted as a duplicate.';
  return '';}
 function render(){
@@ -428,7 +428,7 @@ const DEF=`<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWid
 }
 {
  let h=DEF;
- h+=T(12,20,'Resolved batch per row',{s:12.5,op:.7})+T(330,20,'Count per batch',{s:12.5,op:.7});
+ h+=T(12,20,'Resolved batch per row',{s:12.5,op:.7})+T(330,20,'Count per locator + batch',{s:12.5,op:.7});
  const L=[['#1','PUI-000001495',60],['#2','PUI-000001495',60],['⋮ 69 more','PUI-000001495',60,1],['#23','PUI-000001495 *',null],['#57','SARD-25090065',212],['#74','PUI-000001285',264]];
  L.forEach(([n,b,ty,dots],i)=>{const y=34+i*44;
   if(dots){h+=T(20,y+20,n,{s:12.5,op:.7});h+=ar(`M248 ${y+15} H300 V${ty+10} H330`);return}
@@ -436,7 +436,7 @@ const DEF=`<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWid
   if(ty!=null)h+=ar(`M248 ${y+15} H300 V${ty+10} H330`);
   else h+=T(256,y+20,'qty 0 · skipped',{s:12.5,c:'var(--warn)'});
  });
- const B=[[60,'PUI-000001495',71,'var(--warn)','71 rows → duplicateBatch'],[212,'SARD-25090065',1,'var(--ok)','1 row · unique'],[264,'PUI-000001285',1,'var(--ok)','1 row · unique']];
+ const B=[[60,'PUI-000001495',71,'var(--warn)','71 duplicates in 8 groups'],[212,'SARD-25090065',1,'var(--ok)','1 row · unique'],[264,'PUI-000001285',1,'var(--ok)','1 row · unique']];
  for(const [y,b,n,c,t] of B){const w=Math.max(6,n/71*290);
   h+=`<rect x="330" y="${y}" width="${w}" height="20" rx="3" fill="${c}" opacity="${n>1?.85:1}"/>`;
   h+=T(330,y+40,b,{m:1,s:12.5,w:500})+T(620,y+40,t,{a:'end',s:12.5,c:n>1?c:null});
