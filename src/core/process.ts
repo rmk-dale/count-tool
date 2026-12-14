@@ -33,8 +33,6 @@ export function formatGeneratedBatch(
 
 export interface SamoohaIndex {
   batchesByKey: Map<string, string[]>;
-  /** Fallback when Locator + Product is not found: distinct batches per product, any locator. */
-  batchesByProduct: Map<string, string[]>;
   uomByKey: Map<string, string>;
   uomByProduct: Map<string, string>;
   allBatchesNormalized: Set<string>;
@@ -43,8 +41,6 @@ export interface SamoohaIndex {
 export function buildSamoohaIndex(samoohaRows: SamoohaRow[]): SamoohaIndex {
   const batchesByKey = new Map<string, string[]>();
   const seenBatchPerKey = new Map<string, Set<string>>();
-  const batchesByProduct = new Map<string, string[]>();
-  const seenBatchPerProduct = new Map<string, Set<string>>();
   const uomByKey = new Map<string, string>();
   const uomByProduct = new Map<string, string>();
   const allBatchesNormalized = new Set<string>();
@@ -79,24 +75,9 @@ export function buildSamoohaIndex(samoohaRows: SamoohaRow[]): SamoohaIndex {
       }
       list.push(batch);
     }
-
-    let seenProd = seenBatchPerProduct.get(prodKey);
-    if (!seenProd) {
-      seenProd = new Set<string>();
-      seenBatchPerProduct.set(prodKey, seenProd);
-    }
-    if (!seenProd.has(normBatch)) {
-      seenProd.add(normBatch);
-      let list = batchesByProduct.get(prodKey);
-      if (!list) {
-        list = [];
-        batchesByProduct.set(prodKey, list);
-      }
-      list.push(batch);
-    }
   }
 
-  return { batchesByKey, batchesByProduct, uomByKey, uomByProduct, allBatchesNormalized };
+  return { batchesByKey, uomByKey, uomByProduct, allBatchesNormalized };
 }
 
 export const EMPTY_OVERRIDES: ProcessOverrides = {
@@ -133,21 +114,14 @@ export function processCount(
     hasMultipleBatches: boolean;
     isZeroQty: boolean;
     isDuplicateRow: boolean;
-    matchedOtherLocator: boolean;
   }
 
   const intermediate: IntermediateRow[] = packRows.map((packRow) => {
     const key = makeLocatorProductKey(packRow.locator, packRow.product);
-    // §5.1: Locator + Product first; if that key has no batch, fall back to the
-    // product's batches under any locator. 2+ distinct batches → the first one
-    // listed in the Samooha file is used (§5.2), no user choice needed.
-    const keyOptions = index.batchesByKey.get(key) ?? [];
-    const productOptions =
-      keyOptions.length === 0
-        ? (index.batchesByProduct.get(normalizeKeyPart(packRow.product)) ?? [])
-        : [];
-    const matchedOtherLocator = productOptions.length > 0;
-    const options = matchedOtherLocator ? productOptions : keyOptions;
+    // §5.1: only the exact Locator + Product pair matches; a batch is never taken
+    // from another locator. 2+ distinct batches for the pair → the first one listed
+    // in the Samooha file is used (§5.2), no user choice needed.
+    const options = index.batchesByKey.get(key) ?? [];
 
     const baseFlag: 'found' | 'na' = options.length > 0 ? 'found' : 'na';
     const resolvedBatch: string | null = options[0] ?? null;
@@ -165,7 +139,6 @@ export function processCount(
       hasMultipleBatches,
       isZeroQty,
       isDuplicateRow,
-      matchedOtherLocator,
     };
   });
 
@@ -212,7 +185,6 @@ export function processCount(
     zeroQty: 0,
     duplicateRow: 0,
     clash: 0,
-    otherLocator: 0,
   };
 
   const rows: ProcessedRow[] = intermediate.map((item) => {
@@ -262,7 +234,6 @@ export function processCount(
     }
 
     const flags: RowFlag[] = [baseFlag];
-    if (item.matchedOtherLocator) flags.push('otherLocator');
     if (item.hasMultipleBatches) flags.push('multiBatch');
     if (isDuplicateBatch) flags.push('duplicateBatch');
     if (item.isZeroQty) flags.push('zeroQty');

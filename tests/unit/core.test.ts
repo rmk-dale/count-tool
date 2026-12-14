@@ -80,11 +80,10 @@ describe('Core parsing and processing against 2025 fixtures', () => {
       expect(result.rows).toHaveLength(expected.rows.length);
       expect(result.summary.generatedCount).toBe(expectedGenerated);
       expect(result.summary.keptCount).toBe(expectedKept);
-      // OB1-A03 / HMR11066WHT0M is not under OB1-A03 in Samooha, but the product is
-      // (OB1-A04, OB1-A05, both PUI-000001495), so the product-only fallback finds it.
-      expect(result.summary.flagCounts.found).toBe(74);
-      expect(result.summary.flagCounts.na).toBe(0);
-      expect(result.summary.flagCounts.otherLocator).toBe(1);
+      // OB1-A03 / HMR11066WHT0M is only under OB1-A04 and OB1-A05 in Samooha, so it is N/A.
+      // Its quantity is 0, so it gets no generated batch either.
+      expect(result.summary.flagCounts.found).toBe(73);
+      expect(result.summary.flagCounts.na).toBe(1);
       // Different products/locators share PUI-000001495, so none are duplicates (§5.5).
       expect(result.summary.flagCounts.duplicateBatch).toBe(0);
       expect(result.summary.duplicateBatchValues).toEqual([]);
@@ -616,7 +615,7 @@ describe('Output workbook writer', () => {
     const excSheet = excWb.Sheets[excWb.SheetNames[0]!]!;
     const excMatrix = XLSX.utils.sheet_to_json<unknown[]>(excSheet, { header: 1 });
     expect(excMatrix[0]).toEqual([...OUTPUT_HEADERS, 'Flags']);
-    // 1 zeroQty/otherLocator row = 1 flagged row + header (clean found rows excluded)
+    // 1 na/zeroQty row = 1 flagged row + header (clean found rows excluded)
     expect(excMatrix.length).toBe(2);
   });
 
@@ -876,7 +875,7 @@ describe('Error handling & 10,000-row performance', () => {
   });
 });
 
-describe('Product-only fallback when Locator + Product is not in Samooha (§5.1)', () => {
+describe('Strict Locator + Product matching on the 2026 physical pair (§5.1)', () => {
   const settings: ProcessSettings = { stockTakeName: 'STK-26120001', startNumber: 0, padding: 0, uom: 'blank' };
   const samooha = parseSamooha(readFixtureBuffer('samooha-STK-26120001-physical.xls'));
   const pack = parsePack(readFixtureBuffer('pack-STK-26120001.csv'));
@@ -884,60 +883,52 @@ describe('Product-only fallback when Locator + Product is not in Samooha (§5.1)
   const row = (locator: string, product: string) =>
     res.rows.find((r) => r.locator === locator && r.product === product)!;
 
-  it('uses the batch from another locator when the product has exactly one batch', () => {
-    const r = row('OB1-A02', 'HMH13033HGY28');
-    expect(r.batchNumber).toBe('STK-25120002-5');
-    expect(r.isGenerated).toBe(false);
-    expect(r.flags).toEqual(['found', 'otherLocator']);
-    expect(row('OB1-A01', 'HMR11106WHT0S').batchNumber).toBe('STK-25120001-27');
-    expect(row('OB1-A07', 'HMM11146WHT0M').batchNumber).toBe('STK-25120245-406');
+  it('gives the same product its own batch in each locator', () => {
+    // HMR11106WHT0M is listed under OB1-A01 first (2 batches), then OB1-A04
+    expect(row('OB1-A01', 'HMR11106WHT0M').batchNumber).toBe('STK-25120001-6');
+    expect(row('OB1-A01', 'HMR11106WHT0M').flags).toEqual(['found', 'multiBatch']);
+    expect(row('OB1-A04', 'HMR11106WHT0M').batchNumber).toBe('STK-25120001-26');
+    expect(row('OB1-A04', 'HMR11106WHT0M').flags).toEqual(['found']);
   });
 
-  it('uses the first listed batch when the product has 2+ batches under other locators', () => {
+  it('never takes a batch from another locator: the row is N/A and gets an STK number', () => {
+    // Samooha has HMR11106WHT0L under OB1-A01 and OB1-A04 only
     const r = row('OB1-A02', 'HMR11106WHT0L');
-    expect(r.flags).toEqual(['found', 'otherLocator', 'multiBatch']);
-    expect(r.batchNumber).toBe('STK-25120245-421');
-    expect(row('OB1-A01', 'HMR11103WHTXL').batchNumber).toBe('PUI-000002156');
-    expect(row('OB1-A08', 'HMR13123WHT2X').batchNumber).toBe('PUI-000001987');
-    expect(row('OB1-A08', 'HMR13123WHTXL').batchNumber).toBe('PUI-000002156');
+    expect(r.flags).toEqual(['na']);
+    expect(r.isGenerated).toBe(true);
+    expect(r.samoohaBatch).toBeNull();
+    expect(r.batchNumber).toBe('STK-26120001-13');
+    // Also when the product has a single batch in the whole file (OB1-A01)
+    expect(row('OB1-A02', 'HMH13033HGY28').flags).toEqual(['na']);
   });
 
-  it('prefers the same locator, and its first listed batch, over other locators', () => {
-    // Samooha: OB1-A01 has STK-25120001-6 and STK-25120245-422; OB1-A04 has STK-25120001-26
-    const r = row('OB1-A01', 'HMR11106WHT0M');
-    expect(r.flags).toEqual(['found', 'multiBatch']);
-    expect(r.batchNumber).toBe('STK-25120001-6');
+  it('every kept batch is listed in Samooha under the same locator and product', () => {
+    const kept = res.rows.filter((r) => r.batchNumber !== null && !r.isGenerated);
+    expect(kept).toHaveLength(12);
+    for (const r of kept) {
+      expect(
+        samooha.rows.some(
+          (s) => s.locator === r.locator && s.product === r.product && s.batch === r.batchNumber,
+        ),
+      ).toBe(true);
+    }
   });
 
-  it('totals: 24 found (12 via other locator, 5 with multiple batches), 50 N/A, no user choices', () => {
+  it('totals: 12 found (1 with multiple batches), 62 N/A', () => {
     const c = res.summary.flagCounts;
-    expect(c.found).toBe(24);
-    expect(c.na).toBe(50);
-    expect(c.otherLocator).toBe(12);
-    expect(c.multiBatch).toBe(5);
+    expect(c.found).toBe(12);
+    expect(c.na).toBe(62);
+    expect(c.multiBatch).toBe(1);
     // One N/A row has zero quantity: left out of the download, no STK number used.
     expect(c.zeroQty).toBe(1);
-    expect(res.summary.generatedCount).toBe(49);
-    expect(res.summary.keptCount).toBe(24);
+    expect(res.summary.generatedCount).toBe(61);
+    expect(res.summary.keptCount).toBe(12);
   });
 
-  it('finds 0 duplicates on 2026 physical pair (PUI-000001987 on OB1-A08 has different products)', () => {
+  it('finds 0 duplicates, so fixDuplicates changes nothing', () => {
     expect(res.summary.flagCounts.duplicateBatch).toBe(0);
     expect(res.summary.duplicateBatchValues).toEqual([]);
-
-    expect(row('OB1-A08', 'HMR13123WHT0L').flags).not.toContain('duplicateBatch');
-    expect(row('OB1-A08', 'HMR13123WHT0M').flags).not.toContain('duplicateBatch');
-    expect(row('OB1-A08', 'HMR13123WHT2X').flags).not.toContain('duplicateBatch');
-    expect(row('OB1-A01', 'HMR11103WHTXL').flags).not.toContain('duplicateBatch');
-    expect(row('OB1-A08', 'HMR13123WHTXL').flags).not.toContain('duplicateBatch');
-
     const fixed = processCount(samooha.rows, pack.rows, settings, { fixDuplicates: true });
-    expect(fixed.summary.generatedCount).toBe(49);
-    expect(fixed.summary.keptCount).toBe(24);
-    const fixedRow = (locator: string, product: string) =>
-      fixed.rows.find((r) => r.locator === locator && r.product === product)!;
-    expect(fixedRow('OB1-A08', 'HMR13123WHT0L').batchNumber).toBe('PUI-000001987');
-    expect(fixedRow('OB1-A08', 'HMR13123WHT0M').batchNumber).toBe('PUI-000001987');
-    expect(fixedRow('OB1-A08', 'HMR13123WHT2X').batchNumber).toBe('PUI-000001987');
+    expect(fixed.rows).toEqual(res.rows);
   });
 });

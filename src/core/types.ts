@@ -46,8 +46,7 @@ export type RowFlag =
   | 'duplicateBatch'
   | 'zeroQty'
   | 'duplicateRow'
-  | 'clash'
-  | 'otherLocator';
+  | 'clash';
 
 export interface ProcessSettings {
   stockTakeName: string;

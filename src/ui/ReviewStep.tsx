@@ -72,7 +72,6 @@ const FLAG_META: Record<RowFlag, { label: string; tone: 'neutral' | 'ok' | 'warn
   zeroQty: { label: 'Zero qty · not exported', tone: 'warn' },
   duplicateRow: { label: 'Duplicate row', tone: 'warn' },
   clash: { label: 'Name clash', tone: 'err' },
-  otherLocator: { label: 'Other locator', tone: 'warn' },
   multiBatch: { label: 'Multiple batches', tone: 'neutral' },
 };
 
@@ -84,7 +83,6 @@ const FILTER_ORDER: Array<{ id: FilterId; label: string }> = [
   { id: 'zeroQty', label: 'Zero qty' },
   { id: 'duplicateRow', label: 'Duplicate row' },
   { id: 'clash', label: 'Name clash' },
-  { id: 'otherLocator', label: 'Other locator' },
   { id: 'multiBatch', label: 'Multiple batches' },
 ];
 
@@ -374,8 +372,7 @@ export function ReviewStep({
           r.flags.includes('duplicateBatch') ||
           r.flags.includes('zeroQty') ||
           r.flags.includes('duplicateRow') ||
-          r.flags.includes('clash') ||
-          r.flags.includes('otherLocator'),
+          r.flags.includes('clash'),
       ).length,
     [result.rows],
   );
