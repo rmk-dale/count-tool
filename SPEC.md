@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.9 · 2026-12-14 (batches match on Locator + Product only, see §13) · Owner: Carls Dale Escalo (IT)
+Version 1.10 · 2026-12-14 (Compare tab for checking against a manual file, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -11,6 +11,8 @@ Count Tool is a static web app that fills batch numbers into a stock count. The 
 2. **The Pack count**: the physical count, one row per Locator + Product. The Batch Number column is blank.
 
 The app matches each Pack row to Samooha on **Locator + Product**, fills in the batch, and gives rows it can't fill a generated batch built from the user's stock take name (`STK-123456789-0`, `-1`, `-2`…). The user downloads the result as an Excel (.xlsx) or CSV (.csv) file in the layout Samooha imports.
+
+An optional **Compare** tab checks the app's result against a count file the team prepared by hand, row by row (§4.1, §5.10).
 
 All processing happens in the user's browser. Nothing is uploaded, stored or logged.
 
@@ -41,7 +43,9 @@ The IT department only, on desktop browsers (Chrome/Edge). It must also be usabl
   /core                    pure TypeScript, no React, no DOM
     parseSamooha.ts
     parsePack.ts
+    parseManual.ts         optional manual file for Compare (§4.1)
     process.ts             matching, numbering, duplicate fix, flags
+    compare.ts             manual file vs app result (§5.10)
     writeOutput.ts
     types.ts
   /worker/processor.worker.ts
@@ -89,6 +93,21 @@ Parsing rules:
 4. Quantity is numeric. Quantity is **not** used for matching. A quantity of 0 is kept and flagged.
 5. Batch Number in the Pack is normally blank and is ignored. The app always computes it.
 6. A missing `Locator` or `Product` column is a parse error.
+
+### 4.1 Optional input: manual file (Compare tab only)
+The finished count file the team made by hand, ready for Samooha. Example: `fixtures/manual-STK-25120001.xlsx`. It has the output layout (§7.1), with the batches already filled in. It is used only for comparing: it never changes the batches, flags or download.
+
+Parsing rules:
+1. **Sheet and header:** go through the sheets in order and use the first one with a row that contains `Locator`, `Product` **and** `Batch Number` (trimmed, case-insensitive). That row is the header. Map columns by header text; if a header appears twice, the first one counts. Ignore any other column, such as a `Check` column with the old COUNTIF formula.
+2. No such row in any sheet is a parse error: `No header row with "Locator", "Product" and "Batch Number" found — is this the finished manual file?`
+3. `Description`, `UOM`, `Quantity`, `Mfg Date`, `Expiry Date` and `Remarks` are optional. A missing column is not compared, and the upload card says so: `Not compared (column missing): UOM, Remarks`.
+4. Every row with a non-empty Locator **and** Product is a row. Keep its sheet row number so the user can find it in Excel. No such rows is a parse error: `The manual file has a header but no count rows.`
+5. **Formula cells:** use the saved result, never the formula text.
+6. **Error cells** (`#N/A`, `#REF!`…): read the displayed text, e.g. `#N/A`. SheetJS stores these as type `e` with a number in `v` (`#N/A` is 42), so reading `v` would show a false batch or quantity of 42.
+7. **Quantity:** a number, with thousands separators accepted. Text that isn't a number is kept as text and counts as a difference. Empty is empty, not 0.
+8. **Dates:** real Excel dates or text dates, read the same way as the Pack file (§4 rule 3).
+9. **CSV files:** decode as UTF-8 (with or without a BOM), and fall back to Windows-1252 if the bytes aren't valid UTF-8. Read every value as text, so `00123` stays `00123`. Passing the bytes straight to SheetJS garbles accents and drops leading zeros.
+10. If the Batch Number is empty on every row, the file still loads, with a warning on the card: `Every Batch Number is empty. Is this the Pack count instead of the finished manual file?`
 
 ## 5. Processing
 
@@ -144,6 +163,7 @@ This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate",
 | Flag | Condition |
 |---|---|
 | `zeroQty` | Quantity is 0 or empty. **The row is left out of the downloaded file (Excel and CSV).** It stays in the review table (chip "Zero qty · not exported", Batch Number cell left empty) and in Export exceptions. It gets no batch, uses no STK number and is not counted as a duplicate. |
+| `noDescription` | The row has a quantity (not 0 or empty) but its Description in the Pack file is empty or only spaces. A warning only: the row keeps its batch and is downloaded with a blank Description. The review table shows `(blank)` in the Description cell. |
 | `duplicateRow` | The same Locator + Product key appears on 2+ Pack rows |
 | `multiBatch` | Samooha had 2+ batches for the row; the first listed was used (§5.2) |
 
@@ -157,11 +177,57 @@ In the review table the user can choose **"Replace this batch on all rows"** fro
 - `fill`: fill empty Pack UOM cells from the matched Samooha row. For `na` rows, use the UOM of any Samooha row with the same product; otherwise leave it blank.
 
 ### 5.9 Download gate
-Nothing blocks the download. Every flag is only a warning.
+Nothing blocks the download. Every flag is only a warning. This includes any difference found in Compare (§5.10).
+
+### 5.10 Compare with the manual file
+`compareWithManual(processedRows, manual, settings)` in `src/core/compare.ts` is a pure function. The **app side** is the current result exactly as it would be downloaded: the §7.1 columns, without zero-quantity rows, and with every fix and bulk replace made so far.
+
+**Pairing rows**
+- Rows pair on Locator + Product, using `makeLocatorProductKey` (§5.1). Row order is not compared, so a sorted manual file is fine.
+- When a key appears more than once, pair within the key in three passes, each in row order: (1) same batch and same quantity, (2) same batch, (3) whatever is left. Each row is used at most once.
+
+**Results for a paired row.** A row can have several of the first four.
+
+| Result | Condition | To check? |
+|---|---|---|
+| `batch` | The batches differ, and it is not `stkNumber` | yes |
+| `quantity` | The quantities differ | yes |
+| `other` | Description, UOM, Mfg Date, Expiry Date or Remarks differ. List each column with both values | yes |
+| `stkNumber` | Both sides have a generated number, but not the same one | no |
+| `match` | None of the above | no |
+
+**Results for a row without a pair**
+
+| Result | Condition | To check? |
+|---|---|---|
+| `onlyApp` | The app exports the row, and the manual file doesn't have it | yes |
+| `onlyManual` | The manual file has the row, and the app doesn't export it | yes |
+| `zeroQty` | The manual file has the row with quantity 0 or empty, and the app left out the same Locator + Product because its quantity is 0 | no |
+
+- An `onlyManual` row whose Locator + Product is a zero-quantity row in the app gets the note `Quantity is 0 in The Pack count, so the app leaves it out.`
+- A zero-quantity app row that isn't in the manual file is not listed, because both sides leave it out. Each zero-quantity app row explains at most one manual row.
+
+**`stkNumber`, why it is separate:** generated numbers run in row order, so one extra generated row shifts every number after it. Without this rule, one real difference would look like dozens. A batch difference is `stkNumber` only when all three are true:
+1. The app's batch is generated (`isGenerated`).
+2. The manual batch is `{prefix}-{digits}`, where `prefix` is the current stock take name. Padding doesn't matter.
+3. The manual batch is not the row's own Samooha batch (`samoohaBatch`). Samooha batches can look like `STK-25120001-6` too.
+
+**Comparing values**
+- Batch: exact after trimming, as in §5.5.
+- Text columns: case-sensitive, after trimming and collapsing inner whitespace.
+- Quantity: by number, so `10` equals `10.0`. Empty and 0 are different.
+- Dates: by calendar day, whatever the display format. Text that isn't a valid date is compared as text.
+- Empty cells equal empty cells. Columns missing from the manual file are skipped (§4.1).
+
+**Order and totals**
+- List the app's rows in Pack order, then the `onlyManual` and `zeroQty` rows in manual file order.
+- Return a count per result plus `toCheck`, the number of **rows** with at least one "yes" result. A row with two differences counts once in `toCheck` and once in each result count.
+
+**Staying current:** the comparison is recomputed after every `process` run, so it always matches what the Download button would produce.
 
 ## 6. UI
 
-There are three steps in a left rail. A step can be revisited at any time, and the state is kept while the tab is open.
+The left rail has four entries: Upload, Settings, Compare (optional) and Review & download. An entry can be revisited at any time, and the state is kept while the tab is open.
 
 **Step 1: Upload**
 - Two drop zones (click or drag), each accepting .xlsx, .xls or .csv, up to 20 MB.
@@ -175,14 +241,33 @@ There are three steps in a left rail. A step can be revisited at any time, and t
 - Padding (None / 2 / 3; default None).
 - Live preview of the first generated value, e.g. `STK-123456789-0`.
 - UOM: Leave blank / Fill from Samooha.
-- "Process" button → Step 3.
+- "Process" button → Step 4. Compare is optional, so the normal flow skips it.
 
-**Step 3: Review & download**
+**Step 3: Compare (optional)**
+
+For double-checking the app's result against the count file made by hand. Rules in §4.1 and §5.10.
+- **Left rail:** between Settings and Review & download, label "Compare", sublabel "Optional check". It is enabled when a processed result exists, the same condition as Review & download. It shows the green check only when a manual file is loaded and `toCheck` is 0.
+- **Heading:** "Compare with manual file", with the text "Check the file you made by hand against this app's current result, including any batch replacements."
+- **Upload card:** one drop zone, the same component, file types and 20 MB limit as Step 1. When loaded, it shows the file name, sheet name, row count and any §4.1 notices, with **Replace file** and **Remove file** buttons. The loaded card shrinks to one line (plus any notices), so the table keeps most of the screen. A parse error shows on the card and clears the previous comparison.
+- **Summary** (announced politely to assistive tech), the first one that applies:
+  - No Locator + Product in common: `⚠ No rows share a locator and product. Are both files from the same stock take?`
+  - `toCheck` > 0: `⚠ {n} rows to check`
+  - `toCheck` = 0: `✓ No differences to check`
+  - Second line: `{m} rows match · Manual file: {a} rows · This app: {b} rows`. If there are any `stkNumber` rows, add `{k} rows differ only in their STK number. This is normal when the two files number rows in a different order.`
+- **Filter chips with counts:** To check, All, Matching, Batch different, Quantity different, Other columns, Only in manual, Only in this app, STK number only, Zero qty. "To check" and "All" always show; the others show only when their count is above 0. The default is "To check" when `toCheck` > 0, otherwise "All". Loading another file resets the filter; a live recompute keeps it unless its chip is gone.
+- **Table** (virtualised, same style as Step 4): Locator, Product, Manual batch, App batch, Manual qty, App qty, Result. Differing cells use the warning tone **and** bold text, so colour is never the only signal. The Result column has the result pills, one line per `other` difference (`Mfg Date: 01-Dec-2025 → 01-Jan-2026`, manual → app), any note, and `Manual row {n}`. An empty value next to a filled one shows `(blank)`; the side with no row shows `—`. Dates show as `dd-mmm-yyyy`. The table text can be searched.
+- **Empty table:** with no file loaded, show only the upload card. When a filter or search has no rows, show "No rows match this filter."
+- **Footer:** "Back" → Settings, and the primary button "Continue to review & download" → Step 4.
+- Compare is read-only. To change a batch, the user goes to Step 4; the comparison updates by itself.
+- The manual file is kept when the settings or the Step 1 files change. Start over clears it.
+
+**Step 4: Review & download**
 - **Duplicate banner** (only when duplicates exist), as specified in §5.5.
 - **More options menu** (top right of the table): "Replace a batch on all rows…" and the "Replace all with STK numbers" toggle (§5.7).
-- **Filter chips with counts**: All, Found, N/A, Duplicate batch, Zero qty, Duplicate row, Name clash, Multiple batches. Clicking a chip filters the table.
+- **Filter chips with counts**: All, Found, N/A, Duplicate batch, Zero qty, No description, Duplicate row, Name clash, Multiple batches. Clicking a chip filters the table.
 - **Table columns**: Locator, Product, Description, UOM, Qty, Batch Number, Indicators. Generated batches are shown in the accent colour. Batch cells have the bulk-replace menu (§5.7). Table text can be searched.
-- **Status line**: e.g. "2 rows repeat the same locator, product and batch — Samooha may reject the import", or "Ready: 74 rows".
+- **Total quantity**: directly left of the search box, the sum of Qty for the rows shown, e.g. `Total qty: 1,234`. With a filter or search on, it also shows the overall total: `Total qty: 120 of 1,234`. Empty quantities count as 0. Rows flagged `noDescription` (§5.6) are not counted in either number, although they are still downloaded.
+- **Status line**: e.g. "2 rows repeat the same locator, product and batch — Samooha may reject the import", "1 row has a quantity but no description", or "Ready: 74 rows". Only the first that applies is shown: name clash, duplicates, no description, ready.
 - **File format choice**: a two-option control directly left of the Download button, **Excel (.xlsx)** and **CSV (.csv)**. Exactly one is selected; the default is Excel. Picking a format only changes the selection; it does not start a download or re-run processing.
   - It is a radio group labelled "File format" for assistive tech: arrow keys move between options, with a visible focus state. It is disabled while a file is being prepared.
   - The selected option uses neutral colours, not the orange accent (the accent is reserved, see below).
@@ -199,7 +284,7 @@ Visual direction: follow the mock-up in the plan link. Neutral aluminium grey su
 
 ## 7. Output file
 
-The user picks the format in Step 3 (§6). Both formats hold the same rows, columns and values; only the file type differs.
+The user picks the format in Step 4 (§6). Both formats hold the same rows, columns and values; only the file type differs.
 
 ### 7.1 Both formats
 - Columns in this exact order, header in row 1:
@@ -238,6 +323,7 @@ When Excel opens a CSV, it can run a cell that starts with certain characters as
 | `pack-STK-25120001.xlsx` | The Pack count for the same stock take, 74 rows |
 | `samooha-STK-26120001-test.xlsx` | Real 2026 test export. Use it to test parsing, merged cells, and keys with 2 batches (e.g. OB1-A01 / HMR11106WHT0M has `STK-25120001-6` and `STK-25120245-422`) |
 | `samooha-STK-26120001-physical.xls` + `pack-STK-26120001.csv` | 2026 export as .xls and its Pack count as .csv. Tests strict Locator + Product matching: 12 found (1 with multiple batches, first listed used), 62 N/A (1 of them zero qty, so 61 generated; 12 have the product only under another locator, e.g. OB1-A02 / HMR11106WHT0L), 0 duplicateBatch |
+| `manual-STK-25120001.xlsx` | Manual file for the Compare tab, 73 rows. **Rebuilt** from `expected-replace-batch.json` to stand in for the team's hand-made 2025 file, including its quantity change (OB1-A07 / HMM11136WHT0M 4 → 2). It also has a `Check` column with the old COUNTIF formula, which must be ignored |
 | `expected-keep.json` | Default: no actions taken |
 | `expected-replace-batch.json` | After "Replace this batch on all rows" for `PUI-000001495` (`bulkReplaced: ["PUI-000001495"]`) |
 | `expected-replace-all.json` | With "Replace all with STK numbers" on (`replaceAll: true`) |
@@ -252,6 +338,13 @@ Expected totals for the 2025 pair:
 | replace all | 74 (73 downloaded) | 73 | 0 |
 
 Flags in every scenario: found 73, na 1, duplicateBatch 0, zeroQty 1, multiBatch 0. The zero-qty row is OB1-A03 / HMR11066WHT0M, which is also the `na` row: it has no batch and is not in the download.
+
+Expected Compare totals for `manual-STK-25120001.xlsx` against the 2025 pair. `other`, `onlyManual`, `onlyApp` and `zeroQty` are 0 in all three:
+| Scenario | `match` | `batch` | `stkNumber` | `quantity` | `toCheck` |
+|---|---|---|---|---|---|
+| default | 2 | 71 | 0 | 1 | 71 (the quantity row is also a batch row) |
+| replace batch `PUI-000001495` | 72 | 0 | 0 | 1 | 1 |
+| replace all | 54 | 2 | 16 | 1 | 3 |
 
 Note: replacing batch `PUI-000001495` reproduces the team's hand-made legacy output, which also dropped the zero-quantity row. One deliberate difference remains: the legacy file had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
 
@@ -280,6 +373,12 @@ Note: replacing batch `PUI-000001495` reproduces the team's hand-made legacy out
 10. Switching the format changes only the Download button's file name and whether the CSV formula warning (item 11) can show: batches, flags and filters stay the same. The choice survives going to Settings and back, and Start over resets it to Excel.
 11. With CSV selected, a downloaded row with `=1+1` in Remarks shows the formula warning naming that row and column. Download still works, and the CSV contains `=1+1` unchanged. Selecting Excel hides the warning. The 2025 pair shows no warning.
 12. Two rows are flagged `duplicateBatch`, shown in the banner and changed by "Give them STK numbers" only when locator, product and batch are all the same. If only two of the three match, there is no flag and both rows keep their batch. The 2025 and 2026 pairs both give 0 duplicateBatch rows and no banner.
+13. Comparing `manual-STK-25120001.xlsx` with the 2025 pair gives the §8 Compare totals in all three scenarios. After "Replace this batch on all rows" for `PUI-000001495`, the only row to check is OB1-A07 / HMM11136WHT0M, manual 2 and app 4.
+14. The comparison updates after a change in Step 4 or Settings without loading the manual file again.
+15. Loading, replacing or removing a manual file changes no batch, flag or downloaded value, and makes no network request.
+16. A file downloaded from the app (.xlsx or .csv) and loaded as the manual file gives `toCheck` 0 and every row `match`, including text with accents, commas, quotes and leading zeros.
+17. A manual file with `#N/A` in Batch Number shows `#N/A`, never `42`. A wrong file, such as the Samooha export, shows the §4.1 error and the rest of the app keeps working.
+18. Comparing 10,000 rows takes under 1 second after parsing, and the table scrolls smoothly.
 
 ## 11. Open items (defaults apply until decided)
 
@@ -287,11 +386,19 @@ Note: replacing batch `PUI-000001495` reproduces the team's hand-made legacy out
 2. **Raw Samooha export format**: confirm it is always .xlsx with the §3 layout. Re-check the parser if the system exports .xls or .csv differently.
 3. **Samooha CSV import**: test one downloaded .csv in Samooha before the team relies on it. Confirm that it accepts the file and reads the dates and any accented characters correctly.
 4. **Shared batches**: test one import into Samooha with the same batch on different products in one locator, and on different locators. The app no longer warns about either (§5.5). In 2025 the team replaced 71 such rows by hand; find out whether Samooha required that.
+5. **Real manual file**: `manual-STK-25120001.xlsx` is rebuilt, not the original. The owner confirmed on 2026-12-14 that hand-made files use the same layout as the app's output (§7.1). Still test Compare with one real file before the team relies on it.
 
 ## 12. Out of scope
-User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout.
+User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout. In Compare: editing either side, copying manual values into the result, exporting the differences, and comparing two uploaded files with each other.
 
 ## 13. Changelog
+
+**v1.10 (2026-12-14): Compare tab**
+- New optional Compare entry between Settings and Review & download. It checks a hand-made count file against the app's current result, row by row (§4.1, §5.10, §6).
+- Rows that differ only in their generated number are listed separately, because one extra generated row shifts all the numbers after it.
+- New warning flag `noDescription` for rows with a quantity but no description (§5.6), with its own filter chip and included in Export exceptions.
+- Review & download shows the total quantity beside the search box (§6).
+- Review & download is now Step 4. Matching, numbering and both output files are unchanged.
 
 **v1.9 (2026-12-14): batches match on Locator + Product only**
 - Removed the product-only fallback from v1.2. When a product was listed under several locators, a row whose own locator wasn't listed got the batch of the first locator in the file, which was often wrong. Such rows are now `na` and get a generated batch (§5.1, §5.2).

@@ -220,6 +220,16 @@ th{font-weight:600;font-size:13px;color:var(--mute)}
 <li>With CSV selected, the page warns about text that Excel could run as a formula, and the values are exported unchanged.</li>
 </ul>
 </div>
+<div class="panel stage">
+<h3>Optional · Compare</h3>
+<div class="src mono">ui/CompareStep.tsx → parseManual.ts, compare.ts</div>
+<ul>
+<li>Reads a hand-made count file in the worker (any sheet with <code>Locator</code>, <code>Product</code>, and <code>Batch Number</code>; UTF-8/Windows-1252 CSV; <code>#N/A</code> error text preserved).</li>
+<li>Pairs exportable app rows with manual rows on Locator + Product in three passes, then compares batch, quantity, and optional columns.</li>
+<li>Differences only in generated <span class="stk mono">STK</span> numbers are listed separately so one shifted number does not hide real differences.</li>
+<li>Recomputes automatically whenever settings or batch replacements change; read-only and never alters the download.</li>
+</ul>
+</div>
 </div>
 </div>
 </section>

@@ -47,6 +47,21 @@ test('full upload → settings → review → download flow with zero network re
   await expect(page.getByText(/Ready: 73 rows to download/i)).toBeVisible();
   await expect(page.getByText('0 generated', { exact: true })).toBeVisible();
 
+  // Total quantity beside the search box follows the shown rows (§6)
+  const packSheet = XLSX.read(readFileSync(resolve(FIXTURES_DIR, 'pack-STK-25120001.xlsx')), {
+    type: 'buffer',
+  }).Sheets['Sheet1']!;
+  const packRows = XLSX.utils.sheet_to_json<{ Product: string; Quantity?: number }>(packSheet);
+  const sumQty = (rows: typeof packRows) => rows.reduce((sum, r) => sum + (r.Quantity ?? 0), 0);
+  const totalQty = sumQty(packRows).toLocaleString('en-US');
+  const shownQty = sumQty(packRows.filter((r) => r.Product === 'HMH11013BLK28')).toLocaleString('en-US');
+  await expect(page.getByText(`Total qty: ${totalQty}`, { exact: true })).toBeVisible();
+  await page.getByLabel('Search table').fill('HMH11013BLK28');
+  await expect(
+    page.getByText(`Total qty: ${shownQty} of ${totalQty}`, { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel('Search table').fill('');
+
   // Replace PUI-000001495 on all rows via the batch cell menu (§5.7)
   await page.getByRole('button', { name: 'Batch actions for PUI-000001495' }).first().click();
   await page.getByRole('menuitem', { name: 'Replace this batch on all rows' }).click();
@@ -284,4 +299,34 @@ test('flags duplicate banner only when locator, product and batch all match, and
   await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeHidden();
   await page.getByRole('button', { name: 'Turn off' }).click();
   await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeVisible();
+});
+
+test('warns about rows with a quantity but no description', async ({ page }) => {
+  await page.goto('/');
+  await page
+    .locator('#samooha-file-input')
+    .setInputFiles(resolve(FIXTURES_DIR, 'samooha-STK-25120001.xlsx'));
+  await page.locator('#pack-file-input').setInputFiles({
+    name: 'pack.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(
+      'Locator,Product,Description,UOM,Quantity,Batch Number,Mfg Date,Expiry Date,Remarks\n' +
+        'OB1-A01,HMH11013BLK28,,,10,,,,\n' +
+        'OB1-A01,HMH11013BLK38,Has a description,,4,,,,\n' +
+        'OB1-A01,HMH11013WHT34,,,0,,,,\n',
+    ),
+  });
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Process' }).click();
+
+  await expect(page.getByText('1 row has a quantity but no description')).toBeVisible();
+  // The row without a description (qty 10) is not counted in the total (§6)
+  await expect(page.getByText('Total qty: 4', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^No description\s*1$/ }).click();
+  const rows = page.locator('tbody tr').filter({ hasText: 'OB1-A01' });
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText('HMH11013BLK28');
+  await expect(rows).toContainText('(blank)');
+  await expect(page.getByText('Total qty: 0 of 4', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Download STK-25120001\.xlsx/ })).toBeEnabled();
 });

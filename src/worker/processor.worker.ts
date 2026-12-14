@@ -1,8 +1,16 @@
 /// <reference lib="webworker" />
+import { compareWithManual } from '../core/compare';
+import { parseManual } from '../core/parseManual';
 import { parsePack } from '../core/parsePack';
 import { parseSamooha } from '../core/parseSamooha';
 import { processCount } from '../core/process';
-import type { PackRow, ProcessedRow, SamoohaRow } from '../core/types';
+import type {
+  ManualParseResult,
+  PackRow,
+  ProcessedRow,
+  ProcessSettings,
+  SamoohaRow,
+} from '../core/types';
 import {
   writeExceptionsWorkbook,
   writeOutputCsv,
@@ -13,6 +21,8 @@ import type { WorkerRequest, WorkerResponse } from './protocol';
 let cachedSamoohaRows: SamoohaRow[] = [];
 let cachedPackRows: PackRow[] = [];
 let cachedProcessedRows: ProcessedRow[] = [];
+let cachedLastSettings: ProcessSettings | null = null;
+let cachedManualResult: ManualParseResult | null = null;
 
 const ctx: DedicatedWorkerGlobalScope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -53,6 +63,25 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
         break;
       }
 
+      case 'parseManual': {
+        cachedManualResult = null;
+        const result = parseManual(req.buffer);
+        cachedManualResult = result;
+        const response: WorkerResponse = {
+          id: req.id,
+          ok: true,
+          type: 'parseManual',
+          data: {
+            sheetName: result.sheetName,
+            rowCount: result.rowCount,
+            missingColumns: result.missingColumns,
+            allBatchesEmpty: result.allBatchesEmpty,
+          },
+        };
+        ctx.postMessage(response);
+        break;
+      }
+
       case 'process': {
         const result = processCount(
           cachedSamoohaRows,
@@ -61,12 +90,39 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
           req.overrides,
         );
         cachedProcessedRows = result.rows;
+        cachedLastSettings = req.settings;
         const response: WorkerResponse = {
           id: req.id,
           ok: true,
           type: 'process',
           data: result,
         };
+        ctx.postMessage(response);
+        break;
+      }
+
+      case 'compare': {
+        if (!cachedManualResult || !cachedLastSettings) {
+          throw new Error('No manual file or processed result available to compare.');
+        }
+        const data = compareWithManual(
+          cachedProcessedRows,
+          cachedManualResult,
+          cachedLastSettings,
+        );
+        const response: WorkerResponse = {
+          id: req.id,
+          ok: true,
+          type: 'compare',
+          data,
+        };
+        ctx.postMessage(response);
+        break;
+      }
+
+      case 'clearManual': {
+        cachedManualResult = null;
+        const response: WorkerResponse = { id: req.id, ok: true, type: 'clearManual' };
         ctx.postMessage(response);
         break;
       }
@@ -95,6 +151,8 @@ ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
         cachedSamoohaRows = [];
         cachedPackRows = [];
         cachedProcessedRows = [];
+        cachedLastSettings = null;
+        cachedManualResult = null;
         const response: WorkerResponse = { id: req.id, ok: true, type: 'reset' };
         ctx.postMessage(response);
         break;

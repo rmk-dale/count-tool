@@ -1,10 +1,12 @@
 import type {
+  CompareResult,
   OutputFormat,
   ProcessOverrides,
   ProcessResult,
   ProcessSettings,
 } from '../core/types';
 import type {
+  ManualFileSummary,
   PackFileSummary,
   SamoohaFileSummary,
   WorkerRequest,
@@ -66,11 +68,30 @@ export class ProcessorClient {
     throw new Error('Unexpected worker response for Pack parse.');
   }
 
+  async parseManual(buffer: ArrayBuffer): Promise<ManualFileSummary> {
+    const id = this.nextId++;
+    const res = await this.send({ id, type: 'parseManual', buffer }, [buffer]);
+    if (res.ok && res.type === 'parseManual') return res.data;
+    throw new Error('Unexpected worker response for manual parse.');
+  }
+
   async process(settings: ProcessSettings, overrides: ProcessOverrides): Promise<ProcessResult> {
     const id = this.nextId++;
     const res = await this.send({ id, type: 'process', settings, overrides });
     if (res.ok && res.type === 'process') return res.data;
     throw new Error('Unexpected worker response for process.');
+  }
+
+  async compare(): Promise<CompareResult> {
+    const id = this.nextId++;
+    const res = await this.send({ id, type: 'compare' });
+    if (res.ok && res.type === 'compare') return res.data;
+    throw new Error('Unexpected worker response for compare.');
+  }
+
+  async clearManual(): Promise<void> {
+    const id = this.nextId++;
+    await this.send({ id, type: 'clearManual' });
   }
 
   async exportWorkbook(

@@ -6,7 +6,7 @@ function cellToTrimmedString(val: unknown): string {
   return String(val).trim();
 }
 
-function normalizeHeader(val: unknown): string {
+export function normalizeHeader(val: unknown): string {
   return cellToTrimmedString(val).replace(/\s+/g, ' ').toLowerCase();
 }
 
@@ -114,7 +114,7 @@ function getCellText(sheet: XLSX.WorkSheet, r: number, c: number | undefined): s
   return String(cell.v).trim();
 }
 
-function getCellObj(
+export function getCellObj(
   sheet: XLSX.WorkSheet,
   r: number,
   c: number | undefined,

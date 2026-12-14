@@ -106,7 +106,7 @@ function buildWorksheet(rows: ProcessedRow[], includeFlags: boolean): XLSX.WorkS
   return sheet;
 }
 
-function exportableRows(rows: ProcessedRow[]): ProcessedRow[] {
+export function exportableRows(rows: ProcessedRow[]): ProcessedRow[] {
   // Zero-quantity rows are flagged in the review but left out of the download (§5.6).
   return rows.filter((r) => !r.flags.includes('zeroQty'));
 }
@@ -191,6 +191,7 @@ export function writeExceptionsWorkbook(rows: ProcessedRow[], stockTakeName: str
       r.flags.includes('multiBatch') ||
       r.flags.includes('duplicateBatch') ||
       r.flags.includes('zeroQty') ||
+      r.flags.includes('noDescription') ||
       r.flags.includes('duplicateRow') ||
       r.flags.includes('clash'),
   );

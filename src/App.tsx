@@ -1,18 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EMPTY_OVERRIDES } from './core/process';
 import type {
+  CompareResult,
   OutputFormat,
   ProcessOverrides,
   ProcessResult,
   ProcessSettings,
 } from './core/types';
 import { sanitizeFileName } from './core/writeOutput';
+import { CompareStep, type CompareFilterId } from './ui/CompareStep';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { LeftRail, type StepId } from './ui/LeftRail';
 import { ReviewStep } from './ui/ReviewStep';
 import { SettingsStep } from './ui/SettingsStep';
-import { UploadStep, type FileSlotState } from './ui/UploadStep';
-import type { PackFileSummary, SamoohaFileSummary } from './worker/protocol';
+import { UploadStep } from './ui/UploadStep';
+import type { FileSlotState } from './ui/validateFile';
+import type { ManualFileSummary, PackFileSummary, SamoohaFileSummary } from './worker/protocol';
 import { ProcessorClient } from './worker/workerClient';
 
 const DEFAULT_SETTINGS: ProcessSettings = {
@@ -62,14 +65,52 @@ export function App() {
   const [step, setStep] = useState<StepId>('upload');
   const [samooha, setSamooha] = useState<FileSlotState<SamoohaFileSummary>>(emptySlot);
   const [pack, setPack] = useState<FileSlotState<PackFileSummary>>(emptySlot);
+  const [manual, setManual] = useState<FileSlotState<ManualFileSummary>>(emptySlot);
   const [settings, setSettings] = useState<ProcessSettings>(DEFAULT_SETTINGS);
   const [overrides, setOverrides] = useState<ProcessOverrides>(EMPTY_OVERRIDES);
   const [result, setResult] = useState<ProcessResult | null>(null);
+  const [compareResult, setCompareResult] = useState<CompareResult | null>(null);
+  const [compareFilter, setCompareFilter] = useState<CompareFilterId>('toCheck');
   const [processing, setProcessing] = useState(false);
   const [exporting, setExporting] = useState<'main' | 'exceptions' | null>(null);
   const [outputFormat, setOutputFormat] = useState<OutputFormat>('xlsx');
   const [confirmStartOverOpen, setConfirmStartOverOpen] = useState(false);
   const [bannerError, setBannerError] = useState<string | null>(null);
+
+  const compareSeqRef = useRef(0);
+  const manualUploadSeqRef = useRef(0);
+  const resetFilterNextCompareRef = useRef(false);
+
+  useEffect(() => {
+    const seq = ++compareSeqRef.current;
+    if (result === null || manual.status !== 'ready') {
+      setCompareResult(null);
+      return;
+    }
+
+    const shouldResetFilter = resetFilterNextCompareRef.current;
+    resetFilterNextCompareRef.current = false;
+
+    void getClient()
+      .compare()
+      .then((nextCompare) => {
+        if (seq !== compareSeqRef.current) return;
+        setCompareResult(nextCompare);
+        if (shouldResetFilter) {
+          setCompareFilter(nextCompare.totals.toCheck > 0 ? 'toCheck' : 'all');
+        } else {
+          setCompareFilter((prev) => {
+            if (prev === 'toCheck' || prev === 'all') return prev;
+            if (nextCompare.totals[prev] > 0) return prev;
+            return nextCompare.totals.toCheck > 0 ? 'toCheck' : 'all';
+          });
+        }
+      })
+      .catch((err) => {
+        if (seq !== compareSeqRef.current) return;
+        setBannerError(err instanceof Error ? err.message : 'Failed to compare with manual file.');
+      });
+  }, [result, manual.status, manual.summary]);
 
   const runProcess = useCallback(
     async (nextSettings: ProcessSettings, nextOverrides: ProcessOverrides, navigateToReview: boolean) => {
@@ -147,6 +188,56 @@ export function App() {
     },
     [],
   );
+
+  const handleUploadManual = useCallback(async (file: File) => {
+    const seq = ++manualUploadSeqRef.current;
+    compareSeqRef.current += 1;
+    setBannerError(null);
+    setCompareResult(null);
+    setManual({ status: 'parsing', fileName: file.name, summary: null, error: null });
+    try {
+      const buffer = await file.arrayBuffer();
+      const summary = await getClient().parseManual(buffer);
+      if (seq !== manualUploadSeqRef.current) return;
+      resetFilterNextCompareRef.current = true;
+      setManual({ status: 'ready', fileName: file.name, summary, error: null });
+    } catch (err) {
+      if (seq !== manualUploadSeqRef.current) return;
+      setManual({
+        status: 'error',
+        fileName: file.name,
+        summary: null,
+        error: err instanceof Error ? err.message : 'Failed to parse manual file.',
+      });
+      setCompareResult(null);
+    }
+  }, []);
+
+  const handleRejectManual = useCallback((fileName: string, message: string) => {
+    manualUploadSeqRef.current += 1;
+    compareSeqRef.current += 1;
+    setCompareResult(null);
+    setManual({
+      status: 'error',
+      fileName,
+      summary: null,
+      error: message,
+    });
+    void getClient()
+      .clearManual()
+      .catch(() => {});
+  }, []);
+
+  const handleRemoveManual = useCallback(() => {
+    manualUploadSeqRef.current += 1;
+    compareSeqRef.current += 1;
+    setManual(emptySlot());
+    setCompareResult(null);
+    setCompareFilter('toCheck');
+    void getClient()
+      .clearManual()
+      .catch(() => {});
+  }, []);
 
   const handleSettingsChange = useCallback(
     (next: ProcessSettings) => {
@@ -227,6 +318,8 @@ export function App() {
   const handleConfirmStartOver = useCallback(async () => {
     setConfirmStartOverOpen(false);
     setBannerError(null);
+    manualUploadSeqRef.current += 1;
+    compareSeqRef.current += 1;
     try {
       await getClient().reset();
     } catch {
@@ -234,17 +327,25 @@ export function App() {
     }
     setSamooha(emptySlot());
     setPack(emptySlot());
+    setManual(emptySlot());
     setSettings(DEFAULT_SETTINGS);
     setOverrides(EMPTY_OVERRIDES);
     setResult(null);
+    setCompareResult(null);
+    setCompareFilter('toCheck');
     setOutputFormat('xlsx');
     setStep('upload');
   }, []);
 
   const canAccessSettings = samooha.status === 'ready' && pack.status === 'ready';
   const canAccessReview = canAccessSettings && result !== null;
+  const compareComplete =
+    manual.status === 'ready' && compareResult !== null && compareResult.totals.toCheck === 0;
   const hasAnyData =
-    samooha.status !== 'idle' || pack.status !== 'idle' || result !== null;
+    samooha.status !== 'idle' ||
+    pack.status !== 'idle' ||
+    manual.status !== 'idle' ||
+    result !== null;
 
   return (
     <div className="flex h-screen min-w-[720px] overflow-hidden">
@@ -256,6 +357,7 @@ export function App() {
         samoohaReady={samooha.status === 'ready'}
         packReady={pack.status === 'ready'}
         hasProcessed={result !== null}
+        compareComplete={compareComplete}
         onSelectStep={setStep}
         onRequestStartOver={() => setConfirmStartOverOpen(true)}
       />
@@ -302,6 +404,20 @@ export function App() {
               onChange={handleSettingsChange}
               onBack={() => setStep('upload')}
               onProcess={() => void runProcess(settings, overrides, true)}
+            />
+          )}
+
+          {step === 'compare' && result && (
+            <CompareStep
+              manual={manual}
+              compareResult={compareResult}
+              activeFilter={compareFilter}
+              onChangeFilter={setCompareFilter}
+              onUploadManual={(file) => void handleUploadManual(file)}
+              onRejectManual={handleRejectManual}
+              onRemoveManual={handleRemoveManual}
+              onBack={() => setStep('settings')}
+              onContinueToReview={() => setStep('review')}
             />
           )}
 
