@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.10 · 2026-12-14 (Compare tab for checking against a manual file, see §13) · Owner: Carls Dale Escalo (IT)
+Version 1.12 · 2026-12-14 (Excel text cells like `="00123"` in CSV files, Process can no longer get stuck, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -43,6 +43,8 @@ The IT department only, on desktop browsers (Chrome/Edge). It must also be usabl
   /core                    pure TypeScript, no React, no DOM
     parseSamooha.ts
     parsePack.ts
+    readWorkbook.ts        opens .xlsx, .xls and .csv for all three parsers (§4.2)
+    dates.ts               reads text dates, works out day/month order (§4.3)
     parseManual.ts         optional manual file for Compare (§4.1)
     process.ts             matching, numbering, duplicate fix, flags
     compare.ts             manual file vs app result (§5.10)
@@ -89,7 +91,7 @@ Example: `fixtures/pack-STK-25120001.xlsx`. First sheet, header in row 1:
 Parsing rules:
 1. The header row is the first row that contains both `Locator` and `Product`. Map columns by header text.
 2. Every row with a non-empty Locator **and** Product is a count row. Keep the original order; output order equals Pack order.
-3. Mfg Date and Expiry Date are real Excel dates (they may also be text dates; accept both). Keep the values and write them back as dates.
+3. Mfg Date and Expiry Date are real Excel dates or text dates; accept both. Text dates are read as described in §4.3. Write them back as dates.
 4. Quantity is numeric. Quantity is **not** used for matching. A quantity of 0 is kept and flagged.
 5. Batch Number in the Pack is normally blank and is ignored. The app always computes it.
 6. A missing `Locator` or `Product` column is a parse error.
@@ -105,9 +107,73 @@ Parsing rules:
 5. **Formula cells:** use the saved result, never the formula text.
 6. **Error cells** (`#N/A`, `#REF!`…): read the displayed text, e.g. `#N/A`. SheetJS stores these as type `e` with a number in `v` (`#N/A` is 42), so reading `v` would show a false batch or quantity of 42.
 7. **Quantity:** a number, with thousands separators accepted. Text that isn't a number is kept as text and counts as a difference. Empty is empty, not 0.
-8. **Dates:** real Excel dates or text dates, read the same way as the Pack file (§4 rule 3).
-9. **CSV files:** decode as UTF-8 (with or without a BOM), and fall back to Windows-1252 if the bytes aren't valid UTF-8. Read every value as text, so `00123` stays `00123`. Passing the bytes straight to SheetJS garbles accents and drops leading zeros.
+8. **Dates:** real Excel dates or text dates, read as described in §4.3. The manual file's day/month order is worked out on its own, because it can differ from the Pack's.
+9. **CSV files:** read as described in §4.2.
 10. If the Batch Number is empty on every row, the file still loads, with a warning on the card: `Every Batch Number is empty. Is this the Pack count instead of the finished manual file?`
+
+### 4.2 Reading CSV files (all inputs)
+The Samooha export, the Pack count and the manual file are all opened by one shared function, `readWorkbook(data)` in `src/core/readWorkbook.ts`. A CSV has no column types, so SheetJS guesses by default, and that changes values: product `00123` became `123` and no longer matched Samooha.
+
+1. **Detect by content, not by file name.** Bytes starting with `50 4B` (.xlsx) or `D0 CF 11 E0` (.xls), or containing a zero byte, go to SheetJS as they are, with the same options as before. Anything else is a text file.
+2. **Text files:** decode as UTF-8, with or without a BOM. If the bytes aren't valid UTF-8, decode as Windows-1252 (Excel's plain "CSV"). Then call `XLSX.read(text, { type: 'string', raw: true })`, which keeps every cell as the text in the file.
+3. **Text columns stay exactly as written** (apart from trimming and rule 8): Locator, Product, Description, UOM, Batch Number, Remarks. For example `00123`, `1E5`, `0.50`, `1-2`, `TRUE`, `#N/A` and `+639171234567` are not converted.
+4. **Quantity** is still a number: `10`, `1,250`, `-3`, `2.5` and `1e3` read as before. Text with a currency sign, percent sign or brackets (`$5`, `5%`, `(5)`) isn't a quantity and is treated like any other text, such as `10 pcs`.
+5. **Dates** are read as described in §4.3.
+6. Comma, semicolon and tab separators, a `sep=` first line, quoted values and Windows line endings work as before.
+7. How .xlsx and .xls files are opened doesn't change. Their text dates also follow §4.3.
+8. **Excel text cells:** some systems write a code as `="00123"` so that Excel keeps the leading zeros. In a text file, a cell that is only `="…"` is read as the text between the quotes: `="00123"` → `00123`.
+   - It applies to every cell, headers included, before any other rule. A quantity `="10"` is 10, and a date `="31/12/2025"` follows §4.3.
+   - Ignore spaces around the cell. A doubled quote inside is one quote: `="5"" pipe"` → `5" pipe`. `=""` is an empty cell.
+   - The whole cell must be one quoted text. Anything else stays as written: `=1+1`, `=A1`, `="A"&"B"`, `="00123`.
+   - Remove the wrapper once only. The result is text and is never converted to a number or run as a formula.
+   - It works the same when the CSV quotes the cell, which looks like `"=""00123"""` in the file.
+   - It doesn't apply to .xlsx and .xls files.
+
+### 4.3 Reading text dates (Pack and manual file)
+Applies to Mfg Date and Expiry Date cells that hold text. Real Excel dates are always clear and don't use these rules. Samooha's dates are informational (§3 rule 7) and aren't affected.
+
+Excel saves dates to CSV the way they look on screen, so `05/12/2025` can be 5 December or 12 May. The app must never guess between the two.
+
+**Formats**
+
+| Format | Examples | Read as |
+|---|---|---|
+| Month name | `01-Dec-2025`, `1-Dec-25`, `1 December 2025`, `Dec 1, 2025` | always clear |
+| Year first | `2025-12-01`, `2025/12/01`, `2025-12-01 0:00:00` | always clear |
+| Excel date number | exactly 5 digits, `45992` | `2025-12-01` |
+| Numeric, year last | `31/12/2025`, `5-12-25`, `05.12.2025`, with `/`, `-` or `.` | needs the day/month order, below |
+| Anything else | `N/A`, `Dec-25` | not a date: keep the text |
+
+- A time after the date is accepted and ignored. Two-digit years are 20xx.
+- **Every result must be a real calendar day.** `45/13/2025`, `2025-13-45` and `Feb 30, 2025` aren't dates: keep the text. Never roll over to another day.
+- Don't use JavaScript's `new Date(text)` to read dates. It guesses month first, turns `Dec-25` into 2001 and `Feb 30, 2025` into 2 March.
+- The output writer (§7) applies the same calendar check, so a text that only looks like an ISO date is written as text, not as a different day.
+
+**Day/month order, per file.** Look at every numeric year-last date in both date columns of all count rows:
+
+| Date | Meaning |
+|---|---|
+| Only the first number is above 12 (`31/12/2025`) | clear, and shows the file is **day first** |
+| Only the second number is above 12 (`12/31/2025`) | clear, and shows the file is **month first** |
+| Both numbers are the same (`05/05/2025`) | clear, but shows nothing about the file |
+| Both are 12 or lower, and different (`05/12/2025`) | **unclear** |
+
+| The file has | Unclear dates are read as |
+|---|---|
+| no unclear dates | nothing to decide |
+| clear dates showing one order only | that order |
+| no clear date showing an order | what the user picks (`needsChoice`) |
+| clear dates showing **both** orders (`mixed`) | what the user picks (`needsChoice`) |
+
+A date that isn't a real calendar day (`31/02/2025`) shows nothing about the order. Clear dates are always read by their own order, whatever the user picks. A wrong pick or a mixed file never changes them.
+
+**Result:** each parser returns `dateInfo: { order: 'dmy' | 'mdy' | null, mixed, needsChoice, unclearCount, example, evidence }` with its rows. `order` is set only when the file itself shows it. `example` is the first unclear date as typed, and `evidence` is the first clear date that shows the order as typed (both null if there is none). Unclear dates keep their text until the order is known. The user's pick is `dateOrder` in the processing settings (Pack) or in the compare request (manual file).
+
+**`dateCheck` issues.** A Pack row has a date issue when, for either date column:
+1. the text isn't a date, or
+2. the file is `mixed` and the row's unclear date was read using the user's pick.
+
+Each issue records the column, the original text and the date it was read as, if any.
 
 ## 5. Processing
 
@@ -164,6 +230,7 @@ This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate",
 |---|---|
 | `zeroQty` | Quantity is 0 or empty. **The row is left out of the downloaded file (Excel and CSV).** It stays in the review table (chip "Zero qty · not exported", Batch Number cell left empty) and in Export exceptions. It gets no batch, uses no STK number and is not counted as a duplicate. |
 | `noDescription` | The row has a quantity (not 0 or empty) but its Description in the Pack file is empty or only spaces. A warning only: the row keeps its batch and is downloaded with a blank Description. The review table shows `(blank)` in the Description cell. |
+| `dateCheck` | A date needs checking (§4.3): it isn't a real date, or it was unclear in a file that mixes day-first and month-first dates. Zero-quantity rows don't get this flag. A warning only: the row is downloaded, with a text that isn't a date written as typed. |
 | `duplicateRow` | The same Locator + Product key appears on 2+ Pack rows |
 | `multiBatch` | Samooha had 2+ batches for the row; the first listed was used (§5.2) |
 
@@ -177,7 +244,7 @@ In the review table the user can choose **"Replace this batch on all rows"** fro
 - `fill`: fill empty Pack UOM cells from the matched Samooha row. For `na` rows, use the UOM of any Samooha row with the same product; otherwise leave it blank.
 
 ### 5.9 Download gate
-Nothing blocks the download. Every flag is only a warning. This includes any difference found in Compare (§5.10).
+Nothing blocks the download. Every flag is only a warning. (Before processing, Settings may ask for the date order, §4.3.) This includes any difference found in Compare (§5.10).
 
 ### 5.10 Compare with the manual file
 `compareWithManual(processedRows, manual, settings)` in `src/core/compare.ts` is a pure function. The **app side** is the current result exactly as it would be downloaded: the §7.1 columns, without zero-quantity rows, and with every fix and bulk replace made so far.
@@ -233,6 +300,7 @@ The left rail has four entries: Upload, Settings, Compare (optional) and Review 
 - Two drop zones (click or drag), each accepting .xlsx, .xls or .csv, up to 20 MB.
 - After a file is parsed, its card shows: file name, Document # (Samooha), locator count, product row count (Samooha) / count rows (Pack), and a green check list.
 - A file that fails to parse shows a specific error (e.g. `Column "Locator" not found in The Pack file`, `No "Part Number" header found — is this a Samooha Locator Count Sheet?`) with a "Replace file" button.
+- When a Pack date order was worked out from the file (§4.3), the Pack card says so: `Dates read as day first (from 31/12/2025)` or `Dates read as month first (from 12/31/2025)`. The date shown is the first clear one.
 - Continue is enabled when both files have parsed.
 
 **Step 2: Settings**
@@ -241,7 +309,12 @@ The left rail has four entries: Upload, Settings, Compare (optional) and Review 
 - Padding (None / 2 / 3; default None).
 - Live preview of the first generated value, e.g. `STK-123456789-0`.
 - UOM: Leave blank / Fill from Samooha.
+- **Date order**, shown only when the Pack file's `needsChoice` is true (§4.3). Title: "How are dates written in The Pack file?" Text: `{n} dates can be read two ways, for example {example}.` When the file is `mixed`, add: `This file mixes day-first and month-first dates, so check the rows marked "Check date".`
+  - Two options (radio group), each showing the example in full: `Day first: 05-Dec-2025` and `Month first: 12-May-2025`.
+  - Nothing is picked in advance. Process is disabled until the user picks, with the hint "Choose how to read the dates."
+  - Changing it later updates the result live, like the other settings. Loading another Pack file or Start over clears it.
 - "Process" button → Step 4. Compare is optional, so the normal flow skips it.
+- **While processing runs**, the button is disabled and reads "Processing…". Only the newest run counts. Choosing a Samooha or Pack file (even one that is rejected or fails to parse) or confirming Start over cancels the current run: its result or error is ignored, it doesn't move the user to another step, and the button goes back to normal at once. The button must never stay on "Processing…" when no run is active.
 
 **Step 3: Compare (optional)**
 
@@ -249,6 +322,7 @@ For double-checking the app's result against the count file made by hand. Rules 
 - **Left rail:** between Settings and Review & download, label "Compare", sublabel "Optional check". It is enabled when a processed result exists, the same condition as Review & download. It shows the green check only when a manual file is loaded and `toCheck` is 0.
 - **Heading:** "Compare with manual file", with the text "Check the file you made by hand against this app's current result, including any batch replacements."
 - **Upload card:** one drop zone, the same component, file types and 20 MB limit as Step 1. When loaded, it shows the file name, sheet name, row count and any §4.1 notices, with **Replace file** and **Remove file** buttons. The loaded card shrinks to one line (plus any notices), so the table keeps most of the screen. A parse error shows on the card and clears the previous comparison.
+- **Date order for the manual file:** when its own `needsChoice` is true, the same question as in Step 2 shows below the card, titled "How are dates written in the manual file?". The comparison shows only after the user picks. The pick can be changed, and is cleared when the file is replaced or removed, and by Start over. When the order was worked out from the file, the card says so, as in Step 1.
 - **Summary** (announced politely to assistive tech), the first one that applies:
   - No Locator + Product in common: `⚠ No rows share a locator and product. Are both files from the same stock take?`
   - `toCheck` > 0: `⚠ {n} rows to check`
@@ -264,7 +338,8 @@ For double-checking the app's result against the count file made by hand. Rules 
 **Step 4: Review & download**
 - **Duplicate banner** (only when duplicates exist), as specified in §5.5.
 - **More options menu** (top right of the table): "Replace a batch on all rows…" and the "Replace all with STK numbers" toggle (§5.7).
-- **Filter chips with counts**: All, Found, N/A, Duplicate batch, Zero qty, No description, Duplicate row, Name clash, Multiple batches. Clicking a chip filters the table.
+- **Date warning** (only when `dateCheck` rows exist), above the table, because the table has no date columns: `⚠ {n} rows have a date to check ({first 3}, then "+ k more").` Each entry reads `OB1-A01 / HMH11013BLK28: Expiry Date 45/13/2025 is not a date` or `…: Mfg Date 05/12/2025 read as 05-Dec-2025`. With one row: `1 row has a date to check`. Announced politely to assistive tech.
+- **Filter chips with counts**: All, Found, N/A, Duplicate batch, Zero qty, No description, Check date, Duplicate row, Name clash, Multiple batches. Clicking a chip filters the table.
 - **Table columns**: Locator, Product, Description, UOM, Qty, Batch Number, Indicators. Generated batches are shown in the accent colour. Batch cells have the bulk-replace menu (§5.7). Table text can be searched.
 - **Total quantity**: directly left of the search box, the sum of Qty for the rows shown, e.g. `Total qty: 1,234`. With a filter or search on, it also shows the overall total: `Total qty: 120 of 1,234`. Empty quantities count as 0. Rows flagged `noDescription` (§5.6) are not counted in either number, although they are still downloaded.
 - **Status line**: e.g. "2 rows repeat the same locator, product and batch — Samooha may reject the import", "1 row has a quantity but no description", or "Ready: 74 rows". Only the first that applies is shown: name clash, duplicates, no description, ready.
@@ -379,6 +454,17 @@ Note: replacing batch `PUI-000001495` reproduces the team's hand-made legacy out
 16. A file downloaded from the app (.xlsx or .csv) and loaded as the manual file gives `toCheck` 0 and every row `match`, including text with accents, commas, quotes and leading zeros.
 17. A manual file with `#N/A` in Batch Number shows `#N/A`, never `42`. A wrong file, such as the Samooha export, shows the §4.1 error and the rest of the app keeps working.
 18. Comparing 10,000 rows takes under 1 second after parsing, and the table scrolls smoothly.
+19. A Pack CSV with product `00123` matches Samooha's `00123` and gets its batch. `00123` is also what the review table and both downloads show.
+20. `Café` in a Pack, Samooha or manual CSV reads as `Café` when the file is UTF-8 without a BOM, UTF-8 with a BOM, or Windows-1252.
+21. In a Pack CSV, the dates `01-Dec-2025`, `1-Dec-25`, `Dec 1, 2025`, `2025-12-01`, `2025-12-01 0:00:00` and `45992` all read as 1 December 2025, without any question.
+22. All rows parsed from the existing fixtures (.xlsx, .xls and .csv) are identical before and after v1.11, and every expected JSON still passes unchanged. None of them shows the date question or a `dateCheck` flag.
+23. A Pack file with `31/12/2025` and `05/12/2025` downloads `31-Dec-2025` and `05-Dec-2025`, without a question. With `12/31/2025` and `05/12/2025` it downloads `31-Dec-2025` and `12-May-2025`.
+24. A Pack file whose only numeric date is `05/12/2025` can't be processed until the user picks an order. Day first gives `05-Dec-2025`, month first gives `12-May-2025`, and changing the pick updates the download.
+25. A Pack file with `31/12/2025`, `12/31/2025` and `05/12/2025` asks the question. Only the `05/12/2025` row is flagged `dateCheck`, and the first two are 31 December whatever the user picks.
+26. `45/13/2025`, `Feb 30, 2025` and `Dec-25` are flagged `dateCheck` and downloaded exactly as typed, in both formats. No file ever produces a date that isn't in the input.
+27. The manual file's order doesn't depend on the Pack's: a month-first manual file and a day-first Pack file with the same calendar dates show no date differences.
+28. In a Pack CSV, product `="00123"` matches Samooha's `00123` and gets its batch, whether or not the CSV quotes the cell. The review table and both downloads show `00123`. Samooha and manual CSV files read it the same way. `=1+1` and `="A"&"B"` in Remarks stay as written.
+29. Uploading another Samooha or Pack file, or confirming Start over, while processing runs never leaves the button on "Processing…". Once both files are loaded and the settings are valid, Process works without reloading the page, and the cancelled run's result never appears.
 
 ## 11. Open items (defaults apply until decided)
 
@@ -392,6 +478,18 @@ Note: replacing batch `PUI-000001495` reproduces the team's hand-made legacy out
 User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout. In Compare: editing either side, copying manual values into the result, exporting the differences, and comparing two uploaded files with each other.
 
 ## 13. Changelog
+
+**v1.12 (2026-12-14): Excel text cells in CSV files, and Process no longer gets stuck**
+- A CSV cell written as `="00123"` is read as `00123` (§4.2 rule 8). v1.11 kept the `="…"` as part of the code, so the product didn't match Samooha and got a generated batch.
+- Loading a file or starting over while processing runs cancels that run properly (§6 Step 2). In v1.11 the button stayed on "Processing…" until the page was reloaded.
+- .xlsx and .xls files, dates, matching, numbering and the output layout are unchanged.
+
+**v1.11 (2026-12-14): CSV values are no longer changed, and no date is guessed**
+- CSV files are read as plain text with the right encoding, by one function shared by all three parsers (§4.2). Before, a Pack CSV lost leading zeros (`00123` → `123`), turned `1E5` into `100000`, and garbled accents in UTF-8 files without a BOM (`Café` → `CafÃ©`).
+- Rows whose product code was changed this way didn't match Samooha, so they were `na` and got a generated batch. They now match.
+- Text dates are read day first or month first, worked out per file (§4.3). When the file doesn't show which, the user picks in Settings, or in Compare for the manual file. Before, every numeric date was read as month first: `05/12/2025` always became 12 May, and `31/12/2025` became 12-Jul-2027 in the download.
+- New `dateCheck` flag, "Check date" chip and date warning for texts that aren't real dates and for unclear dates in mixed files (§5.6, §6). Such rows are included in Export exceptions.
+- Real Excel dates, matching, numbering and the output layout are unchanged.
 
 **v1.10 (2026-12-14): Compare tab**
 - New optional Compare entry between Settings and Review & download. It checks a hand-made count file against the app's current result, row by row (§4.1, §5.10, §6).

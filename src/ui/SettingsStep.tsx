@@ -1,10 +1,12 @@
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { formatGeneratedBatch } from '../core/process';
-import type { PaddingOption, ProcessSettings, UomMode } from '../core/types';
+import type { DateInfo, PaddingOption, ProcessSettings, UomMode } from '../core/types';
+import { DateOrderQuestion } from './DateOrderQuestion';
 
 interface SettingsStepProps {
   settings: ProcessSettings;
   suggestedDocNumber: string | null;
+  packDateInfo: DateInfo | null;
   processing: boolean;
   onChange: (next: ProcessSettings) => void;
   onBack: () => void;
@@ -16,6 +18,7 @@ const NAME_REGEX = /^[A-Za-z0-9_-]+$/;
 export function SettingsStep({
   settings,
   suggestedDocNumber,
+  packDateInfo,
   processing,
   onChange,
   onBack,
@@ -34,7 +37,9 @@ export function SettingsStep({
     settings.startNumber < 0 ||
     !Number.isInteger(settings.startNumber);
 
-  const canProcess = !nameError && !startInvalid && !processing;
+  const needsDateChoice = Boolean(packDateInfo?.needsChoice);
+  const missingDateChoice = needsDateChoice && !settings.dateOrder;
+  const canProcess = !nameError && !startInvalid && !missingDateChoice && !processing;
 
   const previewValue = trimmedName
     ? formatGeneratedBatch(trimmedName, Math.max(0, Math.floor(settings.startNumber || 0)), settings.padding)
@@ -239,6 +244,16 @@ export function SettingsStep({
           })}
         </div>
       </section>
+
+      {needsDateChoice && packDateInfo && (
+        <DateOrderQuestion
+          title="How are dates written in The Pack file?"
+          dateInfo={packDateInfo}
+          value={settings.dateOrder ?? null}
+          onChange={(dateOrder) => onChange({ ...settings, dateOrder })}
+          showMissingHint
+        />
+      )}
 
       <div
         className="flex items-center justify-between border-t pt-5"

@@ -1,3 +1,4 @@
+import { resolveUnclearDate } from './dates';
 import { makeLocatorProductKey } from './process';
 import type {
   CompareFieldDiff,
@@ -5,6 +6,7 @@ import type {
   CompareResultKind,
   CompareRow,
   CompareTotals,
+  DateOrder,
   ManualOptionalColumn,
   ManualParseResult,
   ManualRow,
@@ -160,10 +162,26 @@ export function compareWithManual(
   processedRows: ProcessedRow[],
   manual: ManualParseResult,
   settings: ProcessSettings,
+  manualDateOrder?: DateOrder | null,
 ): CompareResult {
   const appRows = exportableRows(processedRows);
   const zeroQtyAppRows = processedRows.filter((r) => r.flags.includes('zeroQty'));
   const missingSet = new Set<ManualOptionalColumn>(manual.missingColumns);
+
+  const effectiveManualOrder = manual.dateInfo?.order ?? manualDateOrder ?? null;
+  const resolvedManualRows: ManualRow[] =
+    effectiveManualOrder && (manual.dateInfo?.unclearCount ?? 0) > 0
+      ? manual.rows.map((row) => {
+          const mfg = row.mfgDate
+            ? (resolveUnclearDate(row.mfgDate, effectiveManualOrder) ?? row.mfgDate)
+            : null;
+          const exp = row.expiryDate
+            ? (resolveUnclearDate(row.expiryDate, effectiveManualOrder) ?? row.expiryDate)
+            : null;
+          if (mfg === row.mfgDate && exp === row.expiryDate) return row;
+          return { ...row, mfgDate: mfg, expiryDate: exp };
+        })
+      : manual.rows;
 
   const prefix = settings.stockTakeName.trim().toUpperCase();
   const stkRegex = prefix ? new RegExp(`^${escapeRegExp(prefix)}-\\d+$`) : null;
@@ -180,7 +198,7 @@ export function compareWithManual(
   }
 
   const manualByKey = new Map<string, ManualRow[]>();
-  for (const row of manual.rows) {
+  for (const row of resolvedManualRows) {
     const key = makeLocatorProductKey(row.locator, row.product);
     let list = manualByKey.get(key);
     if (!list) {
@@ -306,7 +324,7 @@ export function compareWithManual(
   }
 
   // 2. Unpaired manual rows in manual file order
-  for (const manualRow of manual.rows) {
+  for (const manualRow of resolvedManualRows) {
     if (pairedManualIndices.has(manualRow.index)) continue;
 
     const key = makeLocatorProductKey(manualRow.locator, manualRow.product);

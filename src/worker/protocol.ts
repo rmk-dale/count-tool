@@ -1,5 +1,7 @@
 import type {
   CompareResult,
+  DateInfo,
+  DateOrder,
   ManualOptionalColumn,
   OutputFormat,
   ProcessOverrides,
@@ -16,6 +18,7 @@ export interface SamoohaFileSummary {
 export interface PackFileSummary {
   locatorCount: number;
   rowCount: number;
+  dateInfo: DateInfo;
 }
 
 export interface ManualFileSummary {
@@ -23,6 +26,7 @@ export interface ManualFileSummary {
   rowCount: number;
   missingColumns: ManualOptionalColumn[];
   allBatchesEmpty: boolean;
+  dateInfo: DateInfo;
 }
 
 export type WorkerRequest =
@@ -35,7 +39,7 @@ export type WorkerRequest =
       settings: ProcessSettings;
       overrides: ProcessOverrides;
     }
-  | { id: number; type: 'compare' }
+  | { id: number; type: 'compare'; dateOrder?: DateOrder | null }
   | { id: number; type: 'clearManual' }
   | {
       id: number;

@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { readWorkbook } from './readWorkbook';
 import { ParseError, type SamoohaParseResult, type SamoohaRow } from './types';
 
 function cellToString(val: unknown): string {
@@ -20,7 +21,7 @@ function isFooterCell(val: string): boolean {
 export function parseSamooha(data: ArrayBuffer | Uint8Array): SamoohaParseResult {
   let workbook: XLSX.WorkBook;
   try {
-    workbook = XLSX.read(data, { type: 'array', raw: false });
+    workbook = readWorkbook(data, { raw: false });
   } catch {
     throw new ParseError('Could not read the Samooha file. Please upload a valid .xlsx, .xls, or .csv file.');
   }
