@@ -1,6 +1,6 @@
 # Count Tool — Specification
 
-Version 1.7 · 2026-12-14 (duplicates checked per locator, see §13) · Owner: Carls Dale Escalo (IT)
+Version 1.8 · 2026-12-14 (duplicates also need the same product, see §13) · Owner: Carls Dale Escalo (IT)
 Visual plan and clickable mock-up: https://claude.ai/artifact/BLnNGkuvYtXfobxenpceU3
 
 ## 1. Summary
@@ -125,18 +125,20 @@ Processing options (internal names): `fixDuplicates: boolean` (default false), `
 - **Name clash check**: if a generated value already exists as a batch anywhere in the Samooha export, flag the row `clash` and show a warning (this happens if a stock take name is reused). Do not block the download.
 
 ### 5.5 Duplicate batch check (Samooha import rule)
-This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate","Unique")`, which compared the whole column. The app compares within one locator only. There are no settings.
-- **Rule:** a row is a duplicate when another output row has the **same locator and the same batch value**. The same batch in different locators is not a duplicate: one batch can be stored in several places, and Samooha's own export lists them that way.
-- A **duplicate group** is all output rows with the same locator + batch, whatever their products. Locators are compared after `normalize` (§5.1); batch values are compared exactly after trimming.
-- Example (2026 pair): `PUI-000002156` in OB1-A01 and OB1-A08 is not a duplicate. `PUI-000001987` on three OB1-A08 rows is.
+This replaces the user's spreadsheet formula `=IF(COUNTIF(K:K,K2)>1,"Duplicate","Unique")`, which looked at the batch column alone. The app also compares the locator and the product. There are no settings.
+- **Rule:** a row is a duplicate when another output row has the **same locator, the same product and the same batch value**. If any of the three differs, it is not a duplicate. One batch can cover several products and be stored in several places, and Samooha's own export lists them that way.
+- A **duplicate group** is all output rows with the same locator + product + batch. Locator and product are compared after `normalize` (§5.1); batch values are compared exactly after trimming.
+- Examples (2026 pair), none of them duplicates: `PUI-000002156` in OB1-A01 and OB1-A08 (different locators); `PUI-000001987` on OB1-A08 / HMR13123WHT0L, WHT0M and WHT2X (different products).
+- In practice this means the Pack file lists the same Locator + Product twice. `duplicateRow` (§5.6) is broader: it also counts N/A and zero-quantity rows.
 - Rows without a batch, and zero-quantity rows (not exported, §5.6), are never duplicates.
 - Computed on the batch values *after* §5.2 and bulk replaces, *before* the duplicate fix and Replace all.
 - Every row in a duplicate group is flagged `duplicateBatch`. The flag stays even after the fix, so the user can see which rows were changed.
 - **Banner:** when at least one duplicate group exists, show one warning banner above the review table:
-  `⚠ {n} rows share a batch number with another row in the same locator ({first 3 batch values, then "+ k more"}). Samooha may reject this file.` Each batch value is listed once, even when it has groups in several locators.
+  `⚠ {n} rows repeat the same locator, product and batch ({first 3 batch values, then "+ k more"}). Samooha may reject this file.` Each batch value is listed once, even when it has several groups.
   with one button: **Give them STK numbers**.
-- **Fix:** clicking the button sets `fixDuplicates = true`. **Every** row of each group (not "keep the first") gets a generated number, in row order, from the same counter as N/A rows. This matches the legacy output. The banner then reads `{n} duplicate rows now have STK numbers.` and the button becomes **Undo**, which sets `fixDuplicates = false`.
+- **Fix:** clicking the button sets `fixDuplicates = true`. **Every** row of each group (not "keep the first") gets a generated number, in row order, from the same counter as N/A rows. The banner then reads `{n} duplicate rows now have STK numbers.` and the button becomes **Undo**, which sets `fixDuplicates = false`.
 - No banner when there are no duplicates. While Replace all is on, the banner is hidden.
+- If Samooha rejects a batch that is shared by different products or locators, the user replaces it with **Replace this batch on all rows** (§5.7).
 
 ### 5.6 Other flags
 | Flag | Condition |
@@ -181,7 +183,7 @@ There are three steps in a left rail. A step can be revisited at any time, and t
 - **More options menu** (top right of the table): "Replace a batch on all rows…" and the "Replace all with STK numbers" toggle (§5.7).
 - **Filter chips with counts**: All, Found, N/A, Duplicate batch, Zero qty, Duplicate row, Name clash, Other locator, Multiple batches. Clicking a chip filters the table.
 - **Table columns**: Locator, Product, Description, UOM, Qty, Batch Number, Indicators. Generated batches are shown in the accent colour. Batch cells have the bulk-replace menu (§5.7). Table text can be searched.
-- **Status line**: e.g. "71 rows share a batch in the same locator — Samooha may reject the import", or "Ready: 74 rows".
+- **Status line**: e.g. "2 rows repeat the same locator, product and batch — Samooha may reject the import", or "Ready: 74 rows".
 - **File format choice**: a two-option control directly left of the Download button, **Excel (.xlsx)** and **CSV (.csv)**. Exactly one is selected; the default is Excel. Picking a format only changes the selection; it does not start a download or re-run processing.
   - It is a radio group labelled "File format" for assistive tech: arrow keys move between options, with a visible focus state. It is disabled while a file is being prepared.
   - The selected option uses neutral colours, not the orange accent (the accent is reserved, see below).
@@ -236,23 +238,23 @@ When Excel opens a CSV, it can run a cell that starts with certain characters as
 | `samooha-STK-25120001.xlsx` | Samooha export for the 2025 count, rebuilt in the raw export layout (§3). 8 locators, 74 product rows, Document # STK-25120001 |
 | `pack-STK-25120001.xlsx` | The Pack count for the same stock take, 74 rows |
 | `samooha-STK-26120001-test.xlsx` | Real 2026 test export. Use it to test parsing, merged cells, and keys with 2 batches (e.g. OB1-A01 / HMR11106WHT0M has `STK-25120001-6` and `STK-25120245-422`) |
-| `samooha-STK-26120001-physical.xls` + `pack-STK-26120001.csv` | 2026 export as .xls and its Pack count as .csv. Tests the product-only fallback: 24 found (12 via another locator, e.g. OB1-A02 / HMH13033HGY28 → `STK-25120002-5`; 5 with multiple batches, first listed used), 50 N/A (1 of them zero qty, so 49 generated), 3 duplicateBatch (`PUI-000001987` on OB1-A08 / HMR13123WHT0L, WHT0M and WHT2X). Fix duplicates: 52 generated, 21 kept |
+| `samooha-STK-26120001-physical.xls` + `pack-STK-26120001.csv` | 2026 export as .xls and its Pack count as .csv. Tests the product-only fallback: 24 found (12 via another locator, e.g. OB1-A02 / HMH13033HGY28 → `STK-25120002-5`; 5 with multiple batches, first listed used), 50 N/A (1 of them zero qty, so 49 generated), 0 duplicateBatch |
 | `expected-keep.json` | Default: no actions taken |
-| `expected-fix-duplicates.json` | After clicking "Give them STK numbers" (`fixDuplicates: true`) |
+| `expected-replace-batch.json` | After "Replace this batch on all rows" for `PUI-000001495` (`bulkReplaced: ["PUI-000001495"]`) |
 | `expected-replace-all.json` | With "Replace all with STK numbers" on (`replaceAll: true`) |
 
-The `settings.mode` field in these files is from v1.0. Map it as `keep` = default, `dup` = `fixDuplicates: true`, `all` = `replaceAll: true`. All expected files use these settings: name `STK-25120001`, start 0, no padding, UOM `blank`. Each row lists its batch and its flags.
+Map the `settings.mode` field in these files as `keep` = default, `batch` = `bulkReplaced: ["PUI-000001495"]`, `all` = `replaceAll: true`. All expected files use these settings: name `STK-25120001`, start 0, no padding, UOM `blank`. Each row lists its batch and its flags.
 
 Expected totals for the 2025 pair:
 | Scenario | Rows | Generated | Kept Samooha batch |
 |---|---|---|---|
 | default | 74 (73 downloaded) | 0 | 73 |
-| fix duplicates | 74 (73 downloaded) | 71 | 2 (`SARD-25090065`, `PUI-000001285`) |
+| replace batch `PUI-000001495` | 74 (73 downloaded) | 71 | 2 (`SARD-25090065`, `PUI-000001285`) |
 | replace all | 74 (73 downloaded) | 73 | 0 |
 
-Flags in every scenario: found 74, na 0, otherLocator 1, duplicateBatch 71 (all `PUI-000001495`, in 8 groups, one per locator), zeroQty 1, multiBatch 0. The zero-qty row is OB1-A03 / HMR11066WHT0M: it has no batch and is not in the download.
+Flags in every scenario: found 74, na 0, otherLocator 1, duplicateBatch 0, zeroQty 1, multiBatch 0. The zero-qty row is OB1-A03 / HMR11066WHT0M: it has no batch and is not in the download.
 
-Note: the duplicate fix reproduces the team's hand-made legacy output, which also dropped the zero-quantity row. One deliberate difference remains: the legacy file had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
+Note: replacing batch `PUI-000001495` reproduces the team's hand-made legacy output, which also dropped the zero-quantity row. One deliberate difference remains: the legacy file had a manual quantity change (OB1-A07 / HMM11136WHT0M 4 → 2), which the app doesn't reproduce.
 
 ## 9. Security & privacy
 
@@ -267,7 +269,7 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, which als
 
 ## 10. Acceptance criteria
 
-1. For each of the three scenarios (default, fix duplicates, replace all), running core `process()` on the 2025 fixture pair produces output identical to its expected JSON (batch values and flags, row by row).
+1. For each of the three scenarios (default, replace batch, replace all), running core `process()` on the 2025 fixture pair produces output identical to its expected JSON (batch values and flags, row by row).
 2. Parsing the 2026 test export gives the correct locator for every product row, finds Document # `STK-26120001`, and uses the first listed batch for keys with 2 batches (OB1-A01 / HMR11106WHT0M → `STK-25120001-6`).
 3. The downloaded .xlsx (the default format) reopens with the 9 exact headers, numeric quantities and real dates, contains no zero-quantity rows, and its batches match what the review table showed.
 4. Changing the start number, padding, the duplicate fix, Replace all or a bulk replace updates the batch numbers immediately and keeps them contiguous in row order.
@@ -278,19 +280,25 @@ Note: the duplicate fix reproduces the team's hand-made legacy output, which als
 9. With CSV selected, the 2025 pair downloads `STK-25120001.csv` with 74 lines (header + 73 rows). It has no BOM, its first line is the 9 exact headers joined by commas, and its dates read like `01-Dec-2025`. Its values match the .xlsx from the same run, cell by cell.
 10. Switching the format changes only the Download button's file name and whether the CSV formula warning (item 11) can show: batches, flags and filters stay the same. The choice survives going to Settings and back, and Start over resets it to Excel.
 11. With CSV selected, a downloaded row with `=1+1` in Remarks shows the formula warning naming that row and column. Download still works, and the CSV contains `=1+1` unchanged. Selecting Excel hides the warning. The 2025 pair shows no warning.
-12. Two rows with the same batch in different locators get no `duplicateBatch` flag, no banner, and keep their batch after "Give them STK numbers". Two rows with the same batch in the same locator are flagged and fixed. The 2026 physical pair gives 3 duplicateBatch rows; the 2025 expected files are unchanged.
+12. Two rows are flagged `duplicateBatch`, shown in the banner and changed by "Give them STK numbers" only when locator, product and batch are all the same. If only two of the three match, there is no flag and both rows keep their batch. The 2025 and 2026 pairs both give 0 duplicateBatch rows and no banner.
 
 ## 11. Open items (defaults apply until decided)
 
 1. **Access protection**: Vercel Deployment Protection (which options depend on the plan) or hosting on the company servers managed by Kollab. The build is static either way.
 2. **Raw Samooha export format**: confirm it is always .xlsx with the §3 layout. Re-check the parser if the system exports .xls or .csv differently.
 3. **Samooha CSV import**: test one downloaded .csv in Samooha before the team relies on it. Confirm that it accepts the file and reads the dates and any accented characters correctly.
-4. **Same batch in different locators**: test one import into Samooha to confirm it accepts this (§5.5).
+4. **Shared batches**: test one import into Samooha with the same batch on different products in one locator, and on different locators. The app no longer warns about either (§5.5). In 2025 the team replaced 71 such rows by hand; find out whether Samooha required that.
 
 ## 12. Out of scope
 User accounts, saving or history of runs, editing quantities in the app, connecting directly to Samooha, mobile layout.
 
 ## 13. Changelog
+
+**v1.8 (2026-12-14): duplicates also need the same product**
+- A row is a duplicate only when locator, product **and** batch all match another output row (§5.5). Different products that share a batch in one locator are no longer flagged.
+- The banner and status line now say "repeat the same locator, product and batch".
+- 2026 physical pair: duplicateBatch 3 → 0. 2025 pair: 71 → 0, so the banner no longer appears for it.
+- The 2025 legacy output now comes from replacing batch `PUI-000001495` (§5.7), with the same batch numbers as before. `expected-fix-duplicates.json` is renamed `expected-replace-batch.json`, and `duplicateBatch` is removed from all three expected files.
 
 **v1.7 (2026-12-14): duplicates checked per locator**
 - A batch is a duplicate only when it is on 2+ rows of the **same locator** (§5.5). Before, any 2 rows with the same batch counted, which flagged rows whose batch came from another locator through the product-only fallback.

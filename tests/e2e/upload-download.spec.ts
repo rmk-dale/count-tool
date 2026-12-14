@@ -41,39 +41,35 @@ test('full upload → settings → review → download flow with zero network re
   await page.getByRole('button', { name: 'Process' }).click();
   await expect(page.getByRole('heading', { name: /Review & download/i })).toBeVisible();
 
-  // Duplicate banner appears by default (§5.5)
-  await expect(
-    page.getByText(/71 rows share a batch number with another row in the same locator \(PUI-000001495\)\. Samooha may reject this file\./i),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/71 rows share a batch in the same locator — Samooha may reject the import/i),
-  ).toBeVisible();
-
-  // Click "Give them STK numbers" on the duplicate banner
-  await page.getByRole('button', { name: 'Give them STK numbers' }).click();
-  await expect(page.getByText('71 duplicate rows now have STK numbers.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  // No duplicate banner appears for 2025 pair under v1.8 (§5.5, §10.12)
+  await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toHaveCount(0);
+  await expect(page.getByText(/repeat the same locator, product and batch/i)).toHaveCount(0);
   await expect(page.getByText(/Ready: 73 rows to download/i)).toBeVisible();
-  await expect(page.getByText('71 generated', { exact: true })).toBeVisible();
-
-  // Test Undo -> reverts back to 0 generated (every row has a Samooha batch,
-  // OB1-A03 / HMR11066WHT0M via the product-only fallback)
-  await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('0 generated', { exact: true })).toBeVisible();
 
-  // Test More options -> Replace all with STK numbers -> hides duplicate banner, shows notice
+  // Replace PUI-000001495 on all rows via the batch cell menu (§5.7)
+  await page.getByRole('button', { name: 'Batch actions for PUI-000001495' }).first().click();
+  await page.getByRole('menuitem', { name: 'Replace this batch on all rows' }).click();
+  await expect(page.getByText('Replaced batches:')).toBeVisible();
+  await expect(page.getByText('71 generated', { exact: true })).toBeVisible();
+
+  // Undo bulk replace -> reverts back to 0 generated
+  await page.getByRole('button', { name: 'Undo replace for batch PUI-000001495' }).click();
+  await expect(page.getByText('0 generated', { exact: true })).toBeVisible();
+
+  // Test More options -> Replace all with STK numbers -> shows notice
   await page.getByRole('button', { name: 'More options' }).click();
   await page.getByRole('menuitemcheckbox', { name: /Replace all with STK numbers/i }).click();
   await expect(page.getByText('All batches replaced with STK numbers')).toBeVisible();
   await expect(page.getByText('73 generated', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeHidden();
 
-  // Turn off Replace all -> duplicate banner returns
+  // Turn off Replace all -> reverts to 0 generated
   await page.getByRole('button', { name: 'Turn off' }).click();
-  await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeVisible();
+  await expect(page.getByText('0 generated', { exact: true })).toBeVisible();
 
-  // Re-apply duplicate fix before downloading
-  await page.getByRole('button', { name: 'Give them STK numbers' }).click();
+  // Re-apply "Replace this batch on all rows" for PUI-000001495 before downloading
+  await page.getByRole('button', { name: 'Batch actions for PUI-000001495' }).first().click();
+  await page.getByRole('menuitem', { name: 'Replace this batch on all rows' }).click();
   await expect(page.getByText('71 generated', { exact: true })).toBeVisible();
 
   // Excel (.xlsx) is selected by default
@@ -216,4 +212,76 @@ test('shows CSV formula warning for risky text and exports values unchanged', as
   // Switch back to Excel: warning is gone
   await formatGroup.getByText('Excel (.xlsx)').click();
   await expect(page.getByText(/text that Excel could run as a formula/i)).toHaveCount(0);
+});
+
+test('flags duplicate banner only when locator, product and batch all match, and fixes/undoes only those rows', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+
+  await page
+    .locator('#samooha-file-input')
+    .setInputFiles(resolve(FIXTURES_DIR, 'samooha-STK-25120001.xlsx'));
+  await expect(page.getByText('Document # STK-25120001')).toBeVisible();
+
+  // Same Locator + Product twice (OB1-A01 / HMH11013BLK28) + third row with different product
+  // in the same locator and same batch (OB1-A01 / HMH11013BLK38 -> PUI-000001495).
+  const packWb = XLSX.utils.book_new();
+  const packWs = XLSX.utils.aoa_to_sheet([
+    ['Locator', 'Product', 'Description', 'UOM', 'Quantity', 'Mfg Date', 'Expiry Date', 'Remarks'],
+    ['OB1-A01', 'HMH11013BLK28', 'Item 1', 'Piece', 5, '', '', ''],
+    ['OB1-A01', 'HMH11013BLK28', 'Item 1', 'Piece', 3, '', '', ''],
+    ['OB1-A01', 'HMH11013BLK38', 'Item 2', 'Piece', 2, '', '', ''],
+  ]);
+  XLSX.utils.book_append_sheet(packWb, packWs, 'Count');
+  const packBuffer = Buffer.from(
+    XLSX.write(packWb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer,
+  );
+
+  await page.locator('#pack-file-input').setInputFiles({
+    name: 'pack-dups.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: packBuffer,
+  });
+  await expect(page.getByText('3 count rows')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Process' }).click();
+  await expect(page.getByRole('heading', { name: /Review & download/i })).toBeVisible();
+
+  await expect(
+    page.getByText(
+      /2 rows repeat the same locator, product and batch \(PUI-000001495\)\. Samooha may reject this file\./i,
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/2 rows repeat the same locator, product and batch — Samooha may reject the import/i),
+  ).toBeVisible();
+  await expect(page.getByText('0 generated', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Give them STK numbers' }).click();
+  await expect(page.getByText('2 duplicate rows now have STK numbers.')).toBeVisible();
+  await expect(page.getByText('2 generated', { exact: true })).toBeVisible();
+  await expect(page.getByText(/1 from Samooha/)).toBeVisible();
+  await expect(page.getByText('STK-25120001-0')).toBeVisible();
+  await expect(page.getByText('STK-25120001-1')).toBeVisible();
+  await expect(page.getByText('PUI-000001495', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('0 generated', { exact: true })).toBeVisible();
+  await expect(page.getByText(/3 from Samooha/)).toBeVisible();
+  await expect(
+    page.getByText(
+      /2 rows repeat the same locator, product and batch \(PUI-000001495\)\. Samooha may reject this file\./i,
+    ),
+  ).toBeVisible();
+
+  // Replace all hides the duplicate banner; turning it off brings the banner back (§5.5)
+  await page.getByRole('button', { name: 'More options' }).click();
+  await page.getByRole('menuitemcheckbox', { name: /Replace all with STK numbers/i }).click();
+  await expect(page.getByText('3 generated', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeHidden();
+  await page.getByRole('button', { name: 'Turn off' }).click();
+  await expect(page.getByRole('button', { name: 'Give them STK numbers' })).toBeVisible();
 });

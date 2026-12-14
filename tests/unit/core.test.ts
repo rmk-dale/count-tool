@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import { parsePack } from '../../src/core/parsePack';
 import { parseSamooha } from '../../src/core/parseSamooha';
 import { processCount } from '../../src/core/process';
-import { ParseError, type PackRow, type ProcessSettings, type ProcessedRow, type SamoohaRow } from '../../src/core/types';
+import { ParseError, type PackRow, type ProcessOverrides, type ProcessSettings, type ProcessedRow, type SamoohaRow } from '../../src/core/types';
 import {
   OUTPUT_HEADERS,
   findCsvFormulaRows,
@@ -23,7 +23,7 @@ function readFixtureBuffer(name: string): Uint8Array {
 
 interface ExpectedFile {
   settings: ProcessSettings & {
-    mode?: 'keep' | 'dup' | 'all';
+    mode?: 'keep' | 'batch' | 'all';
     duplicateKey?: string;
   };
   rows: Array<{
@@ -59,11 +59,13 @@ describe('Core parsing and processing against 2025 fixtures', () => {
     expect(pack.locatorCount).toBe(8);
   });
 
-  it.each([
+  it.each<
+    [string, string, Partial<ProcessOverrides>, number, number]
+  >([
     ['default', 'expected-keep.json', { fixDuplicates: false, replaceAll: false }, 0, 73],
-    ['fix duplicates', 'expected-fix-duplicates.json', { fixDuplicates: true, replaceAll: false }, 71, 2],
+    ['replace batch', 'expected-replace-batch.json', { bulkReplaced: ['PUI-000001495'] }, 71, 2],
     ['replace all', 'expected-replace-all.json', { fixDuplicates: false, replaceAll: true }, 73, 0],
-  ] as const)(
+  ])(
     'matches %s expected JSON row-by-row (%s)',
     (_scenario, expectedFile, options, expectedGenerated, expectedKept) => {
       const expected = readExpectedJson(expectedFile);
@@ -83,10 +85,9 @@ describe('Core parsing and processing against 2025 fixtures', () => {
       expect(result.summary.flagCounts.found).toBe(74);
       expect(result.summary.flagCounts.na).toBe(0);
       expect(result.summary.flagCounts.otherLocator).toBe(1);
-      // The zero-qty row (OB1-A03 / HMR11066WHT0M) is left out of the download,
-      // so it gets no batch and does not count as a duplicate.
-      expect(result.summary.flagCounts.duplicateBatch).toBe(71);
-      expect(result.summary.duplicateBatchValues).toEqual(['PUI-000001495']);
+      // Different products/locators share PUI-000001495, so none are duplicates (§5.5).
+      expect(result.summary.flagCounts.duplicateBatch).toBe(0);
+      expect(result.summary.duplicateBatchValues).toEqual([]);
       expect(result.summary.flagCounts.zeroQty).toBe(1);
       expect(result.summary.flagCounts.multiBatch).toBe(0);
 
@@ -106,6 +107,25 @@ describe('Core parsing and processing against 2025 fixtures', () => {
       expect(comparable).toEqual(expected.rows);
     },
   );
+
+  it('fixDuplicates changes nothing on the 2025 pair', () => {
+    const expected = readExpectedJson('expected-keep.json');
+    const result = processCount(
+      samooha.rows,
+      pack.rows,
+      {
+        stockTakeName: expected.settings.stockTakeName,
+        startNumber: expected.settings.startNumber,
+        padding: expected.settings.padding,
+        uom: expected.settings.uom,
+      },
+      { fixDuplicates: true },
+    );
+    expect(result.summary.generatedCount).toBe(0);
+    expect(result.summary.keptCount).toBe(73);
+    expect(result.summary.flagCounts.duplicateBatch).toBe(0);
+    expect(result.summary.duplicateBatchValues).toEqual([]);
+  });
 });
 
 describe('2026 real Samooha export parsing & multiple batches', () => {
@@ -289,12 +309,11 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
   it('flags duplicate batches by exact match after trimming and keeps flag when fixDuplicates is on', () => {
     const sameLocSamooha: SamoohaRow[] = [
       { ...samoohaRows[0]! },
-      { ...samoohaRows[1]!, locator: 'A1' },
       { ...samoohaRows[3]! },
     ];
     const sameLocPack: PackRow[] = [
       { ...packRows[0]! },
-      { ...packRows[1]!, locator: 'A1' },
+      { ...packRows[1]!, locator: 'A1', product: 'P1' },
       { ...packRows[2]! },
     ];
 
@@ -349,12 +368,11 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
   it('bulk replace clears same-locator duplicates and still replaces rows across all locators', () => {
     const multiLocSamooha: SamoohaRow[] = [
       { ...samoohaRows[0]! },
-      { ...samoohaRows[1]!, locator: 'A1' },
       { ...samoohaRows[1]!, locator: 'A2', product: 'P3', sourceRow: 7 },
     ];
     const multiLocPack: PackRow[] = [
       { ...packRows[0]! },
-      { ...packRows[1]!, locator: 'A1' },
+      { ...packRows[1]!, locator: 'A1', product: 'P1' },
       { ...packRows[1]!, index: 2, sourceRow: 4, locator: 'A2', product: 'P3' },
     ];
     const settings: ProcessSettings = {
@@ -383,11 +401,10 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
   it('treats locators differing only in case or spacing as the same locator for duplicates', () => {
     const sam: SamoohaRow[] = [
       { ...samoohaRows[0]!, locator: 'OB1-A01', product: 'P1', batch: 'B-1' },
-      { ...samoohaRows[1]!, locator: '  ob1-a01 ', product: 'P2', batch: 'B-1' },
     ];
     const pk: PackRow[] = [
       { ...packRows[0]!, locator: 'OB1-A01', product: 'P1' },
-      { ...packRows[1]!, locator: '  ob1-a01 ', product: 'P2' },
+      { ...packRows[1]!, locator: '  ob1-a01 ', product: 'P1' },
     ];
     const res = processCount(sam, pk, {
       stockTakeName: 'STK-X',
@@ -403,15 +420,13 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
   it('lists a batch duplicated in two locators once in duplicateBatchValues and flags all its rows', () => {
     const sam: SamoohaRow[] = [
       { ...samoohaRows[0]!, locator: 'A1', product: 'P1', batch: 'B-DUP' },
-      { ...samoohaRows[0]!, locator: 'A1', product: 'P2', batch: 'B-DUP' },
       { ...samoohaRows[0]!, locator: 'A2', product: 'P3', batch: 'B-DUP' },
-      { ...samoohaRows[0]!, locator: 'A2', product: 'P4', batch: 'B-DUP' },
     ];
     const pk: PackRow[] = [
       { ...packRows[0]!, index: 0, locator: 'A1', product: 'P1' },
-      { ...packRows[0]!, index: 1, locator: 'A1', product: 'P2' },
+      { ...packRows[0]!, index: 1, locator: 'A1', product: 'P1' },
       { ...packRows[0]!, index: 2, locator: 'A2', product: 'P3' },
-      { ...packRows[0]!, index: 3, locator: 'A2', product: 'P4' },
+      { ...packRows[0]!, index: 3, locator: 'A2', product: 'P3' },
     ];
     const res = processCount(sam, pk, {
       stockTakeName: 'STK-X',
@@ -427,11 +442,10 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
   it('does not let a zero-quantity row make another row in its locator a duplicate', () => {
     const sam: SamoohaRow[] = [
       { ...samoohaRows[0]!, locator: 'A1', product: 'P1', batch: 'B-ONE' },
-      { ...samoohaRows[0]!, locator: 'A1', product: 'P2', batch: 'B-ONE' },
     ];
     const pk: PackRow[] = [
       { ...packRows[0]!, index: 0, locator: 'A1', product: 'P1', quantity: 5 },
-      { ...packRows[0]!, index: 1, locator: 'A1', product: 'P2', quantity: 0 },
+      { ...packRows[0]!, index: 1, locator: 'A1', product: 'P1', quantity: 0 },
     ];
     const res = processCount(sam, pk, {
       stockTakeName: 'STK-X',
@@ -444,6 +458,94 @@ describe('Processing rules: padding, startNumber, bulk replace, clash, duplicate
     expect(res.rows[0]?.flags).not.toContain('duplicateBatch');
     expect(res.rows[1]?.flags).toContain('zeroQty');
     expect(res.rows[1]?.flags).not.toContain('duplicateBatch');
+  });
+
+  it('does not flag same locator + same batch + different product and keeps both with fixDuplicates on', () => {
+    const sam: SamoohaRow[] = [
+      { ...samoohaRows[0]!, locator: 'A1', product: 'P1', batch: 'B-SHARED' },
+      { ...samoohaRows[0]!, locator: 'A1', product: 'P2', batch: 'B-SHARED' },
+    ];
+    const pk: PackRow[] = [
+      { ...packRows[0]!, index: 0, locator: 'A1', product: 'P1' },
+      { ...packRows[1]!, index: 1, locator: 'A1', product: 'P2' },
+    ];
+    const settings: ProcessSettings = {
+      stockTakeName: 'STK-X',
+      startNumber: 0,
+      padding: 0,
+      uom: 'blank',
+    };
+    const defaultRes = processCount(sam, pk, settings);
+    expect(defaultRes.summary.flagCounts.duplicateBatch).toBe(0);
+    expect(defaultRes.summary.duplicateBatchValues).toEqual([]);
+
+    const fixedRes = processCount(sam, pk, settings, { fixDuplicates: true });
+    expect(fixedRes.summary.flagCounts.duplicateBatch).toBe(0);
+    expect(fixedRes.rows.map((r) => r.batchNumber)).toEqual(['B-SHARED', 'B-SHARED']);
+  });
+
+  it('does not flag same product + same batch + different locator', () => {
+    const sam: SamoohaRow[] = [
+      { ...samoohaRows[0]!, locator: 'A1', product: 'P1', batch: 'B-SHARED' },
+      { ...samoohaRows[0]!, locator: 'A2', product: 'P1', batch: 'B-SHARED' },
+    ];
+    const pk: PackRow[] = [
+      { ...packRows[0]!, index: 0, locator: 'A1', product: 'P1' },
+      { ...packRows[1]!, index: 1, locator: 'A2', product: 'P1' },
+    ];
+    const res = processCount(sam, pk, {
+      stockTakeName: 'STK-X',
+      startNumber: 0,
+      padding: 0,
+      uom: 'blank',
+    });
+    expect(res.summary.flagCounts.duplicateBatch).toBe(0);
+    expect(res.summary.duplicateBatchValues).toEqual([]);
+  });
+
+  it('flags same Locator + Product on two rows with both duplicateBatch and duplicateRow, and fixDuplicates numbers both in row order', () => {
+    const sam: SamoohaRow[] = [
+      { ...samoohaRows[0]!, locator: 'A1', product: 'P1', batch: 'B-SHARED' },
+    ];
+    const pk: PackRow[] = [
+      { ...packRows[0]!, index: 0, locator: 'A1', product: 'P1' },
+      { ...packRows[1]!, index: 1, locator: 'A1', product: 'P1' },
+    ];
+    const settings: ProcessSettings = {
+      stockTakeName: 'STK-X',
+      startNumber: 0,
+      padding: 0,
+      uom: 'blank',
+    };
+    const defaultRes = processCount(sam, pk, settings);
+    expect(defaultRes.summary.flagCounts.duplicateBatch).toBe(2);
+    expect(defaultRes.summary.flagCounts.duplicateRow).toBe(2);
+    expect(defaultRes.rows[0]?.flags).toContain('duplicateBatch');
+    expect(defaultRes.rows[0]?.flags).toContain('duplicateRow');
+    expect(defaultRes.rows[1]?.flags).toContain('duplicateBatch');
+    expect(defaultRes.rows[1]?.flags).toContain('duplicateRow');
+
+    const fixedRes = processCount(sam, pk, settings, { fixDuplicates: true });
+    expect(fixedRes.rows.map((r) => r.batchNumber)).toEqual(['STK-X-0', 'STK-X-1']);
+    expect(fixedRes.rows.every((r) => r.flags.includes('duplicateBatch'))).toBe(true);
+  });
+
+  it('treats products differing only in case or spacing as the same product for duplicates', () => {
+    const sam: SamoohaRow[] = [
+      { ...samoohaRows[0]!, locator: 'A1', product: 'PROD  1', batch: 'B-1' },
+    ];
+    const pk: PackRow[] = [
+      { ...packRows[0]!, index: 0, locator: 'A1', product: 'PROD 1' },
+      { ...packRows[1]!, index: 1, locator: 'A1', product: '  prod   1 ' },
+    ];
+    const res = processCount(sam, pk, {
+      stockTakeName: 'STK-X',
+      startNumber: 0,
+      padding: 0,
+      uom: 'blank',
+    });
+    expect(res.summary.flagCounts.duplicateBatch).toBe(2);
+    expect(res.summary.duplicateBatchValues).toEqual(['B-1']);
   });
 
   it('flags zero-qty rows, gives them no batch, skips them in duplicates and numbering, and leaves them out of the download', () => {
@@ -514,8 +616,8 @@ describe('Output workbook writer', () => {
     const excSheet = excWb.Sheets[excWb.SheetNames[0]!]!;
     const excMatrix = XLSX.utils.sheet_to_json<unknown[]>(excSheet, { header: 1 });
     expect(excMatrix[0]).toEqual([...OUTPUT_HEADERS, 'Flags']);
-    // 71 duplicateBatch + 1 zeroQty = 72 flagged rows (2 clean found rows excluded)
-    expect(excMatrix.length).toBe(73);
+    // 1 zeroQty/otherLocator row = 1 flagged row + header (clean found rows excluded)
+    expect(excMatrix.length).toBe(2);
   });
 
   it('writes valid CSV without BOM, matching .xlsx cells and formatting', () => {
@@ -819,26 +921,23 @@ describe('Product-only fallback when Locator + Product is not in Samooha (§5.1)
     expect(res.summary.keptCount).toBe(24);
   });
 
-  it('checks duplicates per locator on 2026 physical pair (only PUI-000001987 on OB1-A08)', () => {
-    expect(res.summary.flagCounts.duplicateBatch).toBe(3);
-    expect(res.summary.duplicateBatchValues).toEqual(['PUI-000001987']);
+  it('finds 0 duplicates on 2026 physical pair (PUI-000001987 on OB1-A08 has different products)', () => {
+    expect(res.summary.flagCounts.duplicateBatch).toBe(0);
+    expect(res.summary.duplicateBatchValues).toEqual([]);
 
-    const dupRows = res.rows.filter((r) => r.flags.includes('duplicateBatch'));
-    expect(dupRows.map((r) => `${r.locator} / ${r.product}`)).toEqual([
-      'OB1-A08 / HMR13123WHT0L',
-      'OB1-A08 / HMR13123WHT0M',
-      'OB1-A08 / HMR13123WHT2X',
-    ]);
-
+    expect(row('OB1-A08', 'HMR13123WHT0L').flags).not.toContain('duplicateBatch');
+    expect(row('OB1-A08', 'HMR13123WHT0M').flags).not.toContain('duplicateBatch');
+    expect(row('OB1-A08', 'HMR13123WHT2X').flags).not.toContain('duplicateBatch');
     expect(row('OB1-A01', 'HMR11103WHTXL').flags).not.toContain('duplicateBatch');
     expect(row('OB1-A08', 'HMR13123WHTXL').flags).not.toContain('duplicateBatch');
 
     const fixed = processCount(samooha.rows, pack.rows, settings, { fixDuplicates: true });
-    expect(fixed.summary.generatedCount).toBe(52);
-    expect(fixed.summary.keptCount).toBe(21);
+    expect(fixed.summary.generatedCount).toBe(49);
+    expect(fixed.summary.keptCount).toBe(24);
     const fixedRow = (locator: string, product: string) =>
       fixed.rows.find((r) => r.locator === locator && r.product === product)!;
-    expect(fixedRow('OB1-A01', 'HMR11103WHTXL').batchNumber).toBe('PUI-000002156');
-    expect(fixedRow('OB1-A08', 'HMR13123WHTXL').batchNumber).toBe('PUI-000002156');
+    expect(fixedRow('OB1-A08', 'HMR13123WHT0L').batchNumber).toBe('PUI-000001987');
+    expect(fixedRow('OB1-A08', 'HMR13123WHT0M').batchNumber).toBe('PUI-000001987');
+    expect(fixedRow('OB1-A08', 'HMR13123WHT2X').batchNumber).toBe('PUI-000001987');
   });
 });

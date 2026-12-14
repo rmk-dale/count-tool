@@ -17,8 +17,8 @@ export function makeLocatorProductKey(locator: string, product: string): string 
   return `${normalizeKeyPart(locator)}|${normalizeKeyPart(product)}`;
 }
 
-function makeLocatorBatchKey(locator: string, trimmedBatch: string): string {
-  return `${normalizeKeyPart(locator)}|${trimmedBatch}`;
+function makeDuplicateKey(locator: string, product: string, trimmedBatch: string): string {
+  return `${makeLocatorProductKey(locator, product)}|${trimmedBatch}`;
 }
 
 export function formatGeneratedBatch(
@@ -172,14 +172,14 @@ export function processCount(
   const bulkReplacedSet = new Set(bulkReplaced.map((b) => b.trim()));
 
   // Pass 2: Duplicate batch check (§5.5) — after §5.2 and bulk replaces,
-  // before fixDuplicates & replaceAll. Same normalized locator + exact trimmed batch.
+  // before fixDuplicates & replaceAll. Same normalized locator + normalized product + exact trimmed batch.
   const dupCounts = new Map<string, { batch: string; count: number }>();
   // Zero-quantity rows are left out of the download (§5.6), so they never count.
   for (const item of intermediate) {
     if (item.resolvedBatch !== null && !item.isZeroQty) {
       const trimmed = item.resolvedBatch.trim();
       if (trimmed && !bulkReplacedSet.has(trimmed)) {
-        const dupKey = makeLocatorBatchKey(item.packRow.locator, trimmed);
+        const dupKey = makeDuplicateKey(item.packRow.locator, item.packRow.product, trimmed);
         const entry = dupCounts.get(dupKey);
         if (entry) {
           entry.count += 1;
@@ -224,7 +224,7 @@ export function processCount(
       !item.isZeroQty &&
       trimmedResolved !== null &&
       !isBulkReplaced &&
-      (dupCounts.get(makeLocatorBatchKey(packRow.locator, trimmedResolved))?.count ?? 0) >= 2;
+      (dupCounts.get(makeDuplicateKey(packRow.locator, packRow.product, trimmedResolved))?.count ?? 0) >= 2;
 
     // Zero-quantity rows are not exported: no batch, no STK number used up.
     const shouldGenerate =
